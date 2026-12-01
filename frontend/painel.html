@@ -1,0 +1,63 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Meus eventos</title></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header>
+<main>
+  <div class="intro"><h1>Meus eventos</h1><p>Crie o evento, adicione os tipos de ingresso e publique quando estiver pronto.</p></div>
+  <div id="msg"></div>
+  <div class="painel-grid">
+    <form class="form" id="novo">
+      <h2 style="font-size:1.3rem">Novo evento</h2>
+      <label for="t">Título</label><input id="t" minlength="3" maxlength="150" required>
+      <label for="d">Descrição</label><textarea id="d" rows="3"></textarea>
+      <label for="l">Local</label><input id="l" minlength="2" maxlength="200" required>
+      <label for="h">Data e hora</label><input id="h" type="datetime-local" required>
+      <p><button class="btn">Criar evento</button></p>
+    </form>
+    <div id="eventos"></div>
+  </div>
+</main>
+<script src="js/api.js"></script>
+<script>
+const u = Auth.usuario;
+if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html";
+montarNav();
+const $ = (id) => document.getElementById(id);
+function aviso(texto, ok) { $("msg").innerHTML = '<div class="msg' + (ok ? " ok" : "") + '">' + esc(texto) + "</div>"; }
+async function rodar(fn, okTexto) {
+  try { await fn(); if (okTexto) aviso(okTexto, true); else $("msg").innerHTML = ""; await carregar(); }
+  catch (e) { aviso(e.message); }
+}
+function card(e) {
+  const alternar = e.status === "rascunho" ? ["publicado", "Publicar"] : e.status === "publicado" ? ["rascunho", "Voltar a rascunho"] : null;
+  return '<article class="card" data-id="' + e.id + '"><div class="topo"><h3>' + esc(e.titulo) + '</h3><span class="badge ' + e.status + '">' + e.status + '</span></div>' +
+    '<p class="meta" style="color:var(--suave);margin:4px 0">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p>" +
+    '<ul class="tipos">' + (e.tipos_ingresso.map((t) => "<li>" + esc(t.nome) + " — " + brl(t.preco) + " — " + t.quantidade_vendida + "/" + t.quantidade_total + ' vendidos<button class="link" data-acao="del-tipo" data-tipo="' + t.id + '">remover</button></li>').join("") || '<li class="vazio">Nenhum ingresso ainda.</li>') + "</ul>" +
+    '<form class="linha" data-acao="novo-tipo"><input name="nome" placeholder="Nome (ex.: Pista)" required maxlength="80" aria-label="Nome do ingresso"><input name="preco" type="number" min="0" step="0.01" placeholder="Preço" required aria-label="Preço"><input name="qtd" type="number" min="1" step="1" placeholder="Qtd." required aria-label="Quantidade"><button class="btn sec">Adicionar ingresso</button></form>' +
+    '<div class="acoes">' + (alternar ? '<button class="btn" data-acao="status" data-status="' + alternar[0] + '">' + alternar[1] + "</button>" : "") +
+    (e.status !== "cancelado" ? '<button class="btn sec" data-acao="status" data-status="cancelado">Cancelar evento</button>' : "") +
+    '<button class="btn perigo" data-acao="del">Apagar evento</button></div></article>';
+}
+async function carregar() {
+  const lista = await api("/eventos/meus");
+  $("eventos").innerHTML = lista.length ? lista.map(card).join("") : '<p class="vazio">Você ainda não criou nenhum evento. Preencha o formulário para começar.</p>';
+}
+$("novo").onsubmit = (ev) => {
+  ev.preventDefault();
+  rodar(async () => {
+    await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value } });
+    $("novo").reset();
+  }, "Evento criado como rascunho. Adicione ingressos e publique.");
+};
+$("eventos").onclick = (ev) => {
+  const b = ev.target.closest("[data-acao]"); if (!b || b.tagName === "FORM") return;
+  const id = b.closest(".card").dataset.id, a = b.dataset.acao;
+  if (a === "status") rodar(() => api("/eventos/" + id, { metodo: "PATCH", corpo: { status: b.dataset.status } }), "Status atualizado.");
+  if (a === "del" && confirm("Apagar este evento? Não dá para desfazer.")) rodar(() => api("/eventos/" + id, { metodo: "DELETE" }), "Evento apagado.");
+  if (a === "del-tipo" && confirm("Remover este ingresso?")) rodar(() => api("/eventos/" + id + "/tipos-ingresso/" + b.dataset.tipo, { metodo: "DELETE" }), "Ingresso removido.");
+};
+$("eventos").onsubmit = (ev) => {
+  ev.preventDefault();
+  const f = ev.target, id = f.closest(".card").dataset.id;
+  rodar(() => api("/eventos/" + id + "/tipos-ingresso", { metodo: "POST", corpo: { nome: f.nome.value, preco: Number(f.preco.value).toFixed(2), quantidade_total: Number(f.qtd.value) } }), "Ingresso adicionado.");
+};
+carregar().catch((e) => aviso(e.message));
+</script></body></html>

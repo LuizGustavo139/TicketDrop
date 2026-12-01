@@ -1,0 +1,45 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Entrar</title></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header>
+<main>
+  <div class="caixa">
+    <div class="abas"><button class="btn" id="aba-login" type="button">Entrar</button><button class="btn sec" id="aba-cad" type="button">Criar conta</button></div>
+    <div id="msg"></div>
+    <form id="f-login">
+      <label for="le">E-mail</label><input id="le" type="email" required autocomplete="email">
+      <label for="ls">Senha</label><input id="ls" type="password" required autocomplete="current-password">
+      <p><button class="btn">Entrar</button></p>
+    </form>
+    <form id="f-cad" hidden>
+      <label for="cn">Nome</label><input id="cn" minlength="2" maxlength="100" required>
+      <label for="ce">E-mail</label><input id="ce" type="email" required autocomplete="email">
+      <label for="cs">Senha (8 a 64 caracteres)</label><input id="cs" type="password" minlength="8" maxlength="64" required autocomplete="new-password">
+      <label for="ct">Quero usar o sistema como</label>
+      <select id="ct"><option value="cliente">Cliente (comprar ingressos)</option><option value="organizador">Organizador (criar eventos)</option></select>
+      <p><button class="btn">Criar conta</button></p>
+    </form>
+  </div>
+</main>
+<script src="js/api.js"></script>
+<script>
+montarNav();
+const $ = (id) => document.getElementById(id), msg = $("msg");
+function aba(login) {
+  $("f-login").hidden = !login; $("f-cad").hidden = login; msg.innerHTML = "";
+  $("aba-login").className = "btn" + (login ? "" : " sec"); $("aba-cad").className = "btn" + (login ? " sec" : "");
+}
+$("aba-login").onclick = () => aba(true); $("aba-cad").onclick = () => aba(false);
+async function logar(email, senha) {
+  const t = await api("/auth/login", { metodo: "POST", corpo: { email, senha } });
+  const u = await Auth.entrar(t.access_token);
+  location.href = u.tipo === "organizador" ? "painel.html" : "index.html";
+}
+function erro(e) { msg.innerHTML = '<div class="msg">' + esc(e.message) + "</div>"; }
+$("f-login").onsubmit = async (ev) => { ev.preventDefault(); try { await logar($("le").value, $("ls").value); } catch (e) { erro(e); } };
+$("f-cad").onsubmit = async (ev) => {
+  ev.preventDefault();
+  try {
+    await api("/auth/cadastro", { metodo: "POST", corpo: { nome: $("cn").value, email: $("ce").value, senha: $("cs").value, tipo: $("ct").value } });
+    await logar($("ce").value, $("cs").value);
+  } catch (e) { erro(e); }
+};
+</script></body></html>

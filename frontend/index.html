@@ -1,0 +1,50 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Eventos</title></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header>
+<main>
+  <div class="intro"><h1>Próximos eventos</h1><p>Escolha um evento para ver os ingressos disponíveis.</p></div>
+  <form class="busca" id="busca"><input id="q" type="search" placeholder="Buscar pelo nome do evento" aria-label="Buscar evento"><button class="btn">Buscar</button></form>
+  <div id="erro"></div>
+  <div class="lista" id="lista"></div>
+</main>
+<dialog id="detalhe"><div class="in" id="det"></div></dialog>
+<script src="js/api.js"></script>
+<script>
+montarNav();
+let eventos = [];
+const lista = document.getElementById("lista"), dlg = document.getElementById("detalhe");
+
+function menorPreco(e) {
+  const p = e.tipos_ingresso.map((t) => Number(t.preco));
+  return p.length ? "a partir de " : "";
+}
+function canhoto(e) {
+  if (!e.tipos_ingresso.length) return "<small>Ingressos</small><strong>Em breve</strong>";
+  const min = Math.min(...e.tipos_ingresso.map((t) => Number(t.preco)));
+  return "<small>a partir de</small><strong>" + (min === 0 ? "Grátis" : brl(min)) + "</strong>";
+}
+async function carregar(busca = "") {
+  document.getElementById("erro").innerHTML = "";
+  try {
+    eventos = await api("/eventos" + (busca ? "?busca=" + encodeURIComponent(busca) : ""));
+    lista.innerHTML = eventos.length
+      ? eventos.map((e) => '<button class="ingresso" data-id="' + e.id + '"><div class="corpo"><h2>' + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + '</p></div><div class="canhoto">' + canhoto(e) + "</div></button>").join("")
+      : '<p class="vazio">' + (busca ? "Nenhum evento encontrado para essa busca." : "Ainda não há eventos publicados.") + "</p>";
+  } catch (err) {
+    document.getElementById("erro").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
+  }
+}
+lista.onclick = (ev) => {
+  const b = ev.target.closest(".ingresso"); if (!b) return;
+  const e = eventos.find((x) => x.id == b.dataset.id);
+  document.getElementById("det").innerHTML =
+    "<h2>" + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p>" +
+    (e.descricao ? "<p>" + esc(e.descricao) + "</p>" : "") +
+    (e.tipos_ingresso.length ? e.tipos_ingresso.map((t) => '<div class="tipo"><div><b>' + esc(t.nome) + "</b><small>" + (t.disponiveis > 0 ? t.disponiveis + " disponíveis" : "Esgotado") + "</small></div><div><b>" + brl(t.preco) + '</b></div></div>').join("") : '<p class="vazio">O organizador ainda não liberou ingressos.</p>') +
+    '<div class="acoes"><button class="btn" disabled title="A compra ainda não está disponível">Comprar (em breve)</button><button class="btn sec" id="fechar">Fechar</button></div>';
+  document.getElementById("fechar").onclick = () => dlg.close();
+  dlg.showModal();
+};
+dlg.onclick = (ev) => { if (ev.target === dlg) dlg.close(); };
+document.getElementById("busca").onsubmit = (ev) => { ev.preventDefault(); carregar(document.getElementById("q").value.trim()); };
+carregar();
+</script></body></html>
