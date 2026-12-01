@@ -1,9 +1,12 @@
 """Schemas (o que a API recebe e devolve)."""
+from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
+# ----------------------------------------------------------------- Usuários
 class UsuarioCadastro(BaseModel):
     nome: str = Field(min_length=2, max_length=100)
     email: EmailStr
@@ -30,3 +33,66 @@ class UsuarioResposta(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+# ------------------------------------------------------- Tipos de ingresso
+class TipoIngressoCriar(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    nome: str = Field(min_length=1, max_length=80, examples=["Pista"])
+    preco: Decimal = Field(ge=0, max_digits=10, decimal_places=2, examples=["50.00"])
+    quantidade_total: int = Field(gt=0, examples=[200])
+
+
+class TipoIngressoAtualizar(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    nome: str | None = Field(default=None, min_length=1, max_length=80)
+    preco: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    quantidade_total: int | None = Field(default=None, gt=0)
+
+
+class TipoIngressoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    evento_id: int
+    nome: str
+    preco: Decimal
+    quantidade_total: int
+    quantidade_vendida: int
+    disponiveis: int
+
+
+# ------------------------------------------------------------------ Eventos
+class EventoCriar(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    titulo: str = Field(min_length=3, max_length=150)
+    descricao: str | None = None
+    local: str = Field(min_length=2, max_length=200)
+    # Sem fuso informado, assume horário de Brasília (-03:00)
+    data_hora: datetime = Field(examples=["2027-03-20T20:00:00"])
+
+
+class EventoAtualizar(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    titulo: str | None = Field(default=None, min_length=3, max_length=150)
+    descricao: str | None = None
+    local: str | None = Field(default=None, min_length=2, max_length=200)
+    data_hora: datetime | None = None
+    status: Literal["rascunho", "publicado", "cancelado", "encerrado"] | None = None
+
+
+class EventoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    organizador_id: int
+    titulo: str
+    descricao: str | None
+    local: str
+    data_hora: datetime
+    status: str
+    tipos_ingresso: list[TipoIngressoResposta] = []

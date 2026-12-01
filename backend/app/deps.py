@@ -9,27 +9,40 @@ from app.models import Usuario
 from app.security import decodificar_token
 
 bearer = HTTPBearer()
+bearer_opcional = HTTPBearer(auto_error=False)
+
+
+def _usuario_do_token(token: str, db: Session) -> Usuario | None:
+    try:
+        payload = decodificar_token(token)
+        usuario_id = int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+    return db.get(Usuario, usuario_id)
 
 
 def get_usuario_atual(
     credenciais: HTTPAuthorizationCredentials = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> Usuario:
-    erro = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Token inválido ou expirado",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = decodificar_token(credenciais.credentials)
-        usuario_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
-        raise erro
-
-    usuario = db.get(Usuario, usuario_id)
+    usuario = _usuario_do_token(credenciais.credentials, db)
     if usuario is None:
-        raise erro
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido ou expirado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return usuario
+
+
+def get_usuario_opcional(
+    credenciais: HTTPAuthorizationCredentials | None = Depends(bearer_opcional),
+    db: Session = Depends(get_db),
+) -> Usuario | None:
+    """Para rotas públicas que mudam um pouco quando há alguém logado."""
+    if credenciais is None:
+        return None
+    return _usuario_do_token(credenciais.credentials, db)
 
 
 def exigir_organizador(usuario: Usuario = Depends(get_usuario_atual)) -> Usuario:
