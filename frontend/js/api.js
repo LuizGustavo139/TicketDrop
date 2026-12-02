@@ -1,7 +1,7 @@
 // Endereço da API.
 // No seu computador (Live Server) usa o servidor local; hospedado, usa a API da Render.
 // Depois de criar a API na Render, troque o endereço de produção abaixo.
-const API_PRODUCAO = "https://COLOQUE-AQUI-O-ENDERECO-DA-SUA-API.onrender.com";
+const API_PRODUCAO = "https://sistema-ingresso-api.onrender.com";
 const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://127.0.0.1:8000" : API_PRODUCAO;
 
 const Auth = {
