@@ -1,5 +1,5 @@
 """Schemas (o que a API recebe e devolve)."""
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -155,3 +155,45 @@ class ValidarIngresso(BaseModel):
 class ValidacaoResposta(BaseModel):
     mensagem: str
     ingresso: IngressoDetalhe
+
+
+# ---------------------------------------------------------------- Relatórios
+class ResumoEvento(BaseModel):
+    evento_id: int
+    titulo: str
+    data_hora: datetime
+    status: str
+    ingressos_vendidos: int
+    capacidade: int
+    ingressos_usados: int  # já passaram pela validação na entrada
+    receita: Decimal
+    ocupacao: float  # % da capacidade vendida
+
+
+class RelatorioTipo(BaseModel):
+    tipo_ingresso_id: int
+    nome: str
+    preco: Decimal
+    quantidade_total: int
+    quantidade_vendida: int
+    ingressos_usados: int
+    receita: Decimal
+
+
+class VendaDia(BaseModel):
+    data: date
+    ingressos: int
+    receita: Decimal
+
+
+class RelatorioEvento(BaseModel):
+    evento: ResumoEvento
+    tipos: list[RelatorioTipo]
+    vendas_por_dia: list[VendaDia]
+
+
+class RelatorioGeral(BaseModel):
+    ingressos_vendidos: int
+    ingressos_usados: int
+    receita: Decimal
+    eventos: list[ResumoEvento]

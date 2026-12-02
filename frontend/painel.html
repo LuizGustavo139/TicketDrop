@@ -3,6 +3,7 @@
 <main>
   <div class="intro"><h1>Meus eventos</h1><p>Crie o evento, adicione os tipos de ingresso e publique quando estiver pronto.</p></div>
   <div id="msg"></div>
+  <div id="resumo" class="kpis"></div>
   <div class="painel-grid">
     <form class="form" id="novo">
       <h2 style="font-size:1.3rem">Novo evento</h2>
@@ -34,9 +35,20 @@ function card(e) {
     '<form class="linha" data-acao="novo-tipo"><input name="nome" placeholder="Nome (ex.: Pista)" required maxlength="80" aria-label="Nome do ingresso"><input name="preco" type="number" min="0" step="0.01" placeholder="Preço" required aria-label="Preço"><input name="qtd" type="number" min="1" step="1" placeholder="Qtd." required aria-label="Quantidade"><button class="btn sec">Adicionar ingresso</button></form>' +
     '<div class="acoes">' + (alternar ? '<button class="btn" data-acao="status" data-status="' + alternar[0] + '">' + alternar[1] + "</button>" : "") +
     (e.status !== "cancelado" ? '<button class="btn sec" data-acao="status" data-status="cancelado">Cancelar evento</button>' : "") +
-    '<button class="btn perigo" data-acao="del">Apagar evento</button></div></article>';
+    '<a class="btn sec" href="relatorio.html?id=' + e.id + '">Ver relatório</a><button class="btn perigo" data-acao="del">Apagar evento</button></div></article>';
+}
+async function carregarResumo() {
+  try {
+    const r = await api("/relatorios/eventos");
+    const cap = r.eventos.reduce((s, e) => s + e.capacidade, 0);
+    const kpi = (t, v, d) => '<div class="kpi"><small>' + t + "</small><strong>" + v + "</strong>" + (d ? "<small>" + d + "</small>" : "") + "</div>";
+    $("resumo").innerHTML = r.eventos.length
+      ? kpi("Ingressos vendidos", r.ingressos_vendidos, "de " + cap + " no total") + kpi("Arrecadado", brl(r.receita)) + kpi("Validados na entrada", r.ingressos_usados) + kpi("Eventos", r.eventos.length)
+      : "";
+  } catch { $("resumo").innerHTML = ""; }
 }
 async function carregar() {
+  carregarResumo();
   const lista = await api("/eventos/meus");
   $("eventos").innerHTML = lista.length ? lista.map(card).join("") : '<p class="vazio">Você ainda não criou nenhum evento. Preencha o formulário para começar.</p>';
 }
