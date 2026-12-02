@@ -32,7 +32,12 @@ def _ocupacao(vendidos: int, capacidade: int) -> float:
     return round(vendidos * 100 / capacidade, 1) if capacidade else 0.0
 
 
-@router.get("/eventos", response_model=RelatorioGeral)
+@router.get(
+    "/eventos",
+    response_model=RelatorioGeral,
+    summary="Relatório geral",
+    responses={403: {"description": "Apenas organizadores"}},
+)
 def relatorio_geral(
     usuario: Usuario = Depends(exigir_organizador),
     db: Session = Depends(get_db),
@@ -88,7 +93,15 @@ def relatorio_geral(
     )
 
 
-@router.get("/eventos/{evento_id}", response_model=RelatorioEvento)
+@router.get(
+    "/eventos/{evento_id}",
+    response_model=RelatorioEvento,
+    summary="Relatório de um evento",
+    responses={
+        403: {"description": "Evento de outro organizador"},
+        404: {"description": "Evento não encontrado"},
+    },
+)
 def relatorio_evento(
     evento_id: int,
     usuario: Usuario = Depends(exigir_organizador),

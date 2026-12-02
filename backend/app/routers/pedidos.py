@@ -33,7 +33,18 @@ def _carregar_pedido(db: Session, pedido_id: int) -> Pedido:
     ).one()
 
 
-@router.post("", response_model=PedidoResposta, status_code=201)
+@router.post(
+    "",
+    response_model=PedidoResposta,
+    status_code=201,
+    summary="Comprar ingressos",
+    responses={
+        401: {"description": "Token inválido ou expirado"},
+        404: {"description": "Tipo de ingresso não encontrado"},
+        409: {"description": "Evento fora de venda, já realizado ou ingressos esgotados"},
+        422: {"description": "Dados inválidos ou mais de 10 ingressos por tipo"},
+    },
+)
 def criar_pedido(
     dados: PedidoCriar,
     usuario: Usuario = Depends(get_usuario_atual),
@@ -110,7 +121,12 @@ def criar_pedido(
     return _carregar_pedido(db, pedido.id)
 
 
-@router.get("/meus", response_model=list[PedidoResposta])
+@router.get(
+    "/meus",
+    response_model=list[PedidoResposta],
+    summary="Listar meus pedidos",
+    description="Pedidos do usuário logado, do mais recente ao mais antigo, com os ingressos.",
+)
 def listar_meus_pedidos(
     usuario: Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),

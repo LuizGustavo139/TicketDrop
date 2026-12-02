@@ -15,7 +15,7 @@ router = APIRouter(prefix="/ingressos", tags=["Ingressos"])
 _CARREGAR_TUDO = selectinload(Ingresso.tipo_ingresso).selectinload(TipoIngresso.evento)
 
 
-@router.get("/meus", response_model=list[IngressoDetalhe])
+@router.get("/meus", response_model=list[IngressoDetalhe], summary="Listar meus ingressos")
 def listar_meus_ingressos(
     usuario: Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
@@ -30,7 +30,16 @@ def listar_meus_ingressos(
     ).all()
 
 
-@router.post("/validar", response_model=ValidacaoResposta)
+@router.post(
+    "/validar",
+    response_model=ValidacaoResposta,
+    summary="Validar ingresso na entrada",
+    responses={
+        403: {"description": "Não é organizador, ou o evento é de outro organizador"},
+        404: {"description": "QR Code inválido"},
+        409: {"description": "Ingresso já usado ou cancelado, ou evento cancelado"},
+    },
+)
 def validar_ingresso(
     dados: ValidarIngresso,
     organizador: Usuario = Depends(exigir_organizador),

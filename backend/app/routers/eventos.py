@@ -65,7 +65,7 @@ def _so_campos_enviados(dados) -> dict:
 
 
 # ------------------------------------------------------------ rotas públicas
-@router.get("", response_model=list[EventoResposta])
+@router.get("", response_model=list[EventoResposta], summary="Listar eventos publicados")
 def listar_eventos(
     busca: str | None = Query(None, max_length=100, description="Busca no título"),
     limite: int = Query(20, ge=1, le=100),
@@ -88,7 +88,7 @@ def listar_eventos(
 
 
 # "/meus" precisa vir ANTES de "/{evento_id}", senão o FastAPI tenta ler "meus" como número
-@router.get("/meus", response_model=list[EventoResposta])
+@router.get("/meus", response_model=list[EventoResposta], summary="Listar meus eventos")
 def listar_meus_eventos(
     usuario: Usuario = Depends(exigir_organizador),
     db: Session = Depends(get_db),
@@ -103,7 +103,13 @@ def listar_meus_eventos(
     return db.scalars(consulta).all()
 
 
-@router.get("/{evento_id}", response_model=EventoResposta)
+@router.get(
+    "/{evento_id}",
+    response_model=EventoResposta,
+    summary="Detalhar evento",
+    description="Público para eventos publicados. Rascunhos só aparecem para o organizador dono.",
+    responses={404: {"description": "Evento não encontrado"}},
+)
 def detalhar_evento(
     evento_id: int,
     usuario: Usuario | None = Depends(get_usuario_opcional),
@@ -119,7 +125,13 @@ def detalhar_evento(
 
 
 # ------------------------------------------------------- rotas do organizador
-@router.post("", response_model=EventoResposta, status_code=201)
+@router.post(
+    "",
+    response_model=EventoResposta,
+    status_code=201,
+    summary="Criar evento",
+    responses={403: {"description": "Apenas organizadores"}, 422: {"description": "Dados inválidos ou data no passado"}},
+)
 def criar_evento(
     dados: EventoCriar,
     usuario: Usuario = Depends(exigir_organizador),
@@ -139,7 +151,12 @@ def criar_evento(
     return _carregar_evento(db, evento.id)
 
 
-@router.patch("/{evento_id}", response_model=EventoResposta)
+@router.patch(
+    "/{evento_id}",
+    response_model=EventoResposta,
+    summary="Atualizar ou publicar evento",
+    responses={**{403: {"description": "Evento de outro organizador ou usuário não é organizador"}, 404: {"description": "Evento não encontrado"}}, 409: {"description": "Publicar exige ao menos um tipo de ingresso"}, 422: {"description": "Data no passado"}},
+)
 def atualizar_evento(
     evento_id: int,
     dados: EventoAtualizar,
@@ -165,7 +182,13 @@ def atualizar_evento(
     return _carregar_evento(db, evento_id)
 
 
-@router.delete("/{evento_id}", status_code=204)
+@router.delete(
+    "/{evento_id}",
+    status_code=204,
+    summary="Apagar evento",
+    description="Só é possível se nenhum ingresso foi vendido. Caso contrário, mude o status para `cancelado`.",
+    responses={**{403: {"description": "Evento de outro organizador ou usuário não é organizador"}, 404: {"description": "Evento não encontrado"}}, 409: {"description": "Evento com ingressos vendidos"}},
+)
 def apagar_evento(
     evento_id: int,
     usuario: Usuario = Depends(exigir_organizador),
@@ -188,6 +211,9 @@ def apagar_evento(
     "/{evento_id}/tipos-ingresso",
     response_model=TipoIngressoResposta,
     status_code=201,
+    summary="Criar tipo de ingresso",
+    description="Cria um lote (ex.: Pista, VIP) com preço e quantidade para o evento.",
+    responses={**{403: {"description": "Evento de outro organizador ou usuário não é organizador"}, 404: {"description": "Evento não encontrado"}}, 409: {"description": "Evento cancelado ou encerrado"}},
 )
 def criar_tipo_ingresso(
     evento_id: int,
@@ -213,7 +239,10 @@ def criar_tipo_ingresso(
 
 
 @router.patch(
-    "/{evento_id}/tipos-ingresso/{tipo_id}", response_model=TipoIngressoResposta
+    "/{evento_id}/tipos-ingresso/{tipo_id}",
+    response_model=TipoIngressoResposta,
+    summary="Atualizar tipo de ingresso",
+    responses={**{403: {"description": "Evento de outro organizador ou usuário não é organizador"}, 404: {"description": "Evento não encontrado"}}, 409: {"description": "Quantidade total abaixo do já vendido"}},
 )
 def atualizar_tipo_ingresso(
     evento_id: int,
@@ -242,7 +271,12 @@ def atualizar_tipo_ingresso(
     return tipo
 
 
-@router.delete("/{evento_id}/tipos-ingresso/{tipo_id}", status_code=204)
+@router.delete(
+    "/{evento_id}/tipos-ingresso/{tipo_id}",
+    status_code=204,
+    summary="Apagar tipo de ingresso",
+    responses={**{403: {"description": "Evento de outro organizador ou usuário não é organizador"}, 404: {"description": "Evento não encontrado"}}, 409: {"description": "Tipo com ingressos vendidos, ou único tipo de evento publicado"}},
+)
 def apagar_tipo_ingresso(
     evento_id: int,
     tipo_id: int,

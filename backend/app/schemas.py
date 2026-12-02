@@ -9,16 +9,16 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 # ----------------------------------------------------------------- Usuários
 class UsuarioCadastro(BaseModel):
-    nome: str = Field(min_length=2, max_length=100)
-    email: EmailStr
+    nome: str = Field(min_length=2, max_length=100, examples=["Mary Silva"])
+    email: EmailStr = Field(examples=["mary@email.com"])
     # bcrypt só aceita até 72 bytes, por isso o limite
-    senha: str = Field(min_length=8, max_length=64)
-    tipo: Literal["cliente", "organizador"] = "cliente"
+    senha: str = Field(min_length=8, max_length=64, description="De 8 a 64 caracteres", examples=["minhasenha123"])
+    tipo: Literal["cliente", "organizador"] = Field(default="cliente", description="Perfil da conta")
 
 
 class UsuarioLogin(BaseModel):
-    email: EmailStr
-    senha: str
+    email: EmailStr = Field(examples=["mary@email.com"])
+    senha: str = Field(examples=["minhasenha123"])
 
 
 class UsuarioResposta(BaseModel):
@@ -69,9 +69,9 @@ class TipoIngressoResposta(BaseModel):
 class EventoCriar(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    titulo: str = Field(min_length=3, max_length=150)
-    descricao: str | None = None
-    local: str = Field(min_length=2, max_length=200)
+    titulo: str = Field(min_length=3, max_length=150, examples=["Festival de Verão"])
+    descricao: str | None = Field(default=None, examples=["Dois dias de música ao vivo"])
+    local: str = Field(min_length=2, max_length=200, examples=["Praia de Pajuçara, Maceió"])
     # Sem fuso informado, assume horário de Brasília (-03:00)
     data_hora: datetime = Field(examples=["2027-03-20T20:00:00"])
 
@@ -101,8 +101,8 @@ class EventoResposta(BaseModel):
 
 # ------------------------------------------------------ Pedidos e ingressos
 class ItemPedido(BaseModel):
-    tipo_ingresso_id: int
-    quantidade: int = Field(ge=1, le=10, description="De 1 a 10 por tipo de ingresso")
+    tipo_ingresso_id: int = Field(description="ID do tipo de ingresso (veja em `tipos_ingresso` do evento)", examples=[1])
+    quantidade: int = Field(ge=1, le=10, description="De 1 a 10 por tipo de ingresso", examples=[2])
 
 
 class PedidoCriar(BaseModel):
@@ -149,7 +149,7 @@ class PedidoResposta(BaseModel):
 
 
 class ValidarIngresso(BaseModel):
-    codigo_qr: UUID
+    codigo_qr: UUID = Field(description="Código lido do QR Code do ingresso", examples=["cc86d473-37d5-4ca0-a2b0-33ebf6679272"])
 
 
 class ValidacaoResposta(BaseModel):

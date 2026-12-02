@@ -4,7 +4,38 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.routers import auth, eventos, ingressos, pedidos, relatorios
 
-app = FastAPI(title="Sistema de Ingressos", version="0.4.0")
+DESCRICAO = """
+API para venda e validação de ingressos de eventos.
+
+**Perfis**
+* `cliente`: compra ingressos e consulta os seus pedidos e ingressos.
+* `organizador`: cria eventos, define tipos de ingresso, publica, valida a entrada e vê relatórios.
+
+**Como autenticar**
+1. Cadastre-se em `POST /auth/cadastro`.
+2. Faça login em `POST /auth/login` e copie o `access_token`.
+3. Clique em **Authorize** (cadeado) e cole o token.
+
+**Fluxo do organizador:** criar evento (nasce como `rascunho`) → criar tipos de ingresso → publicar com `PATCH /eventos/{id}` enviando `{"status": "publicado"}`.
+
+**Pagamento:** simulado. O pedido já nasce como `pago`.
+"""
+
+TAGS = [
+    {"name": "Autenticação", "description": "Cadastro, login e dados do usuário logado."},
+    {"name": "Eventos", "description": "Consulta pública de eventos. Criação, edição, publicação e tipos de ingresso (organizador)."},
+    {"name": "Pedidos", "description": "Compra de ingressos, em transação única e sem venda acima do estoque."},
+    {"name": "Ingressos", "description": "Ingressos do usuário e validação do QR Code na entrada."},
+    {"name": "Relatórios", "description": "Vendas, receita e entradas dos eventos do organizador."},
+    {"name": "Geral", "description": "Verificação de saúde da API."},
+]
+
+app = FastAPI(
+    title="Sistema de Ingressos",
+    version="0.4.0",
+    description=DESCRICAO,
+    openapi_tags=TAGS,
+)
 
 # Sem isso o navegador bloqueia as chamadas vindas do front
 app.add_middleware(
@@ -22,6 +53,6 @@ app.include_router(ingressos.router)
 app.include_router(relatorios.router)
 
 
-@app.get("/saude", tags=["Geral"])
+@app.get("/saude", tags=["Geral"], summary="Verificar se a API está no ar")
 def saude():
     return {"status": "ok"}

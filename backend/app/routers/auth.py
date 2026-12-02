@@ -12,7 +12,14 @@ from app.security import criar_token, gerar_hash, verificar_senha
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
 
-@router.post("/cadastro", response_model=UsuarioResposta, status_code=201)
+@router.post(
+    "/cadastro",
+    response_model=UsuarioResposta,
+    status_code=201,
+    summary="Cadastrar usuário",
+    description="Cria uma conta. O `tipo` pode ser `cliente` (padrão) ou `organizador`. A senha é guardada com hash e nunca é devolvida.",
+    responses={409: {"description": "E-mail já cadastrado"}},
+)
 def cadastrar(dados: UsuarioCadastro, db: Session = Depends(get_db)):
     email = dados.email.lower()
 
@@ -36,7 +43,13 @@ def cadastrar(dados: UsuarioCadastro, db: Session = Depends(get_db)):
     return usuario
 
 
-@router.post("/login", response_model=Token)
+@router.post(
+    "/login",
+    response_model=Token,
+    summary="Fazer login",
+    description="Devolve o `access_token` (JWT). Use-o no botão **Authorize** ou no cabeçalho `Authorization: Bearer <token>`.",
+    responses={401: {"description": "E-mail ou senha incorretos"}},
+)
 def login(dados: UsuarioLogin, db: Session = Depends(get_db)):
     usuario = db.scalar(select(Usuario).where(Usuario.email == dados.email.lower()))
 
@@ -49,6 +62,12 @@ def login(dados: UsuarioLogin, db: Session = Depends(get_db)):
     return Token(access_token=criar_token(usuario.id))
 
 
-@router.get("/eu", response_model=UsuarioResposta)
+@router.get(
+    "/eu",
+    response_model=UsuarioResposta,
+    summary="Ver meus dados",
+    description="Dados do usuário dono do token.",
+    responses={401: {"description": "Token inválido ou expirado"}},
+)
 def meus_dados(usuario: Usuario = Depends(get_usuario_atual)):
     return usuario
