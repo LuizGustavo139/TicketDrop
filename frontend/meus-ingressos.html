@@ -1,0 +1,47 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Meus ingressos</title></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header>
+<main>
+  <div class="intro"><h1>Meus ingressos</h1><p>Apresente o QR Code na entrada do evento.</p></div>
+  <div id="msg"></div>
+  <div class="lista" id="lista"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/api.js"></script>
+<script>
+if (!Auth.token) location.href = "login.html";
+montarNav();
+const lista = document.getElementById("lista");
+
+function bilhete(i) {
+  const t = i.tipo_ingresso, e = t.evento, usado = i.status === "usado";
+  let rotulo;
+  if (e.status === "cancelado") rotulo = ["cancelado", "Evento cancelado"];
+  else if (i.status === "valido") rotulo = ["valido", "Válido"];
+  else if (i.status === "usado") rotulo = ["usado", "Utilizado"];
+  else rotulo = ["cancelado", "Cancelado"];
+  return '<article class="bilhete' + (usado ? " usado" : "") + '"><div class="corpo"><span class="badge ' + rotulo[0] + '">' + rotulo[1] + "</span>" +
+    "<h2>" + esc(e.titulo) + "</h2>" +
+    '<p class="meta">' + esc(t.nome) + " · " + brl(t.preco) + "</p>" +
+    '<p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p>" +
+    (usado && i.usado_em ? '<p class="meta">Utilizado em ' + dataBR(i.usado_em) + "</p>" : "") +
+    '</div><div class="canhoto"><div class="qr" data-qr="' + esc(i.codigo_qr) + '"></div><span class="codigo">' + esc(i.codigo_qr.slice(0, 8)) + "…</span></div></article>";
+}
+
+async function carregar() {
+  try {
+    const ingressos = await api("/ingressos/meus");
+    if (!ingressos.length) {
+      lista.innerHTML = '<p class="vazio">Você ainda não comprou nenhum ingresso. <a href="index.html">Ver eventos</a></p>';
+      return;
+    }
+    lista.innerHTML = ingressos.map(bilhete).join("");
+    // O QR Code só pode ser desenhado depois que os elementos estão na página
+    lista.querySelectorAll("[data-qr]").forEach((el) => {
+      new QRCode(el, { text: el.dataset.qr, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
+    });
+  } catch (err) {
+    document.getElementById("msg").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
+  }
+}
+carregar();
+</script></body></html>
