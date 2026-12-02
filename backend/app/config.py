@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,12 +9,24 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     cors_origins: str = "http://127.0.0.1:5500,http://localhost:5500"
 
-    # Lê as variáveis do arquivo .env (rode o servidor de dentro da pasta backend/)
+    # Lê as variáveis do arquivo .env (rode o servidor de dentro da pasta backend/).
+    # Na hospedagem não existe .env: os valores vêm das variáveis de ambiente.
     model_config = SettingsConfigDict(env_file=".env")
+
+    @field_validator("database_url")
+    @classmethod
+    def usar_driver_psycopg(cls, valor: str) -> str:
+        """A Render entrega 'postgresql://...'; o SQLAlchemy precisa do driver psycopg."""
+        valor = valor.strip()
+        for prefixo in ("postgres://", "postgresql://"):
+            if valor.startswith(prefixo):
+                return "postgresql+psycopg://" + valor[len(prefixo):]
+        return valor
 
     @property
     def lista_cors(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        # Tira espaços e a barra final ("https://site.com/" vira "https://site.com")
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
 
 settings = Settings()

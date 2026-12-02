@@ -1,5 +1,8 @@
-// Endereço da API. Se mudar a porta do uvicorn, altere aqui.
-const API = "http://127.0.0.1:8000";
+// Endereço da API.
+// No seu computador (Live Server) usa o servidor local; hospedado, usa a API da Render.
+// Depois de criar a API na Render, troque o endereço de produção abaixo.
+const API_PRODUCAO = "https://COLOQUE-AQUI-O-ENDERECO-DA-SUA-API.onrender.com";
+const API = ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://127.0.0.1:8000" : API_PRODUCAO;
 
 const Auth = {
   get token() { return localStorage.getItem("token"); },
@@ -24,7 +27,7 @@ async function api(caminho, { metodo = "GET", corpo } = {}) {
   try {
     r = await fetch(API + caminho, { method: metodo, headers, body: corpo ? JSON.stringify(corpo) : undefined });
   } catch {
-    throw new Error("Não foi possível falar com a API. O servidor está rodando?");
+    throw new Error("Não foi possível falar com a API. Se ela estava parada, pode levar cerca de 1 minuto para acordar: tente de novo em instantes.");
   }
   if (r.status === 204) return null;
   const dados = await r.json().catch(() => null);
