@@ -3,10 +3,11 @@
 As tabelas são criadas pelo script SQL (e não pelo SQLAlchemy), então
 NÃO usamos Base.metadata.create_all() aqui.
 """
+import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -62,4 +63,35 @@ class TipoIngresso(Base):
     def disponiveis(self) -> int:
         return self.quantidade_total - self.quantidade_vendida
 
-# Próximos modelos: Pedido, Ingresso
+
+class Pedido(Base):
+    __tablename__ = "pedidos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    valor_total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    status: Mapped[str] = mapped_column(String(20), server_default="pendente")
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    ingressos: Mapped[list["Ingresso"]] = relationship(
+        back_populates="pedido", order_by="Ingresso.id"
+    )
+
+
+class Ingresso(Base):
+    __tablename__ = "ingressos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"))
+    tipo_ingresso_id: Mapped[int] = mapped_column(ForeignKey("tipos_ingresso.id"))
+    # O código do QR Code. É gerado aqui no Python (uuid4); o banco também aceita UUID.
+    codigo_qr: Mapped[uuid.UUID] = mapped_column(
+        Uuid, default=uuid.uuid4, unique=True
+    )
+    status: Mapped[str] = mapped_column(String(20), server_default="valido")
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    pedido: Mapped["Pedido"] = relationship(back_populates="ingressos")
+    tipo_ingresso: Mapped["TipoIngresso"] = relationship()

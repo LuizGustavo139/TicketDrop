@@ -2,6 +2,7 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -96,3 +97,61 @@ class EventoResposta(BaseModel):
     data_hora: datetime
     status: str
     tipos_ingresso: list[TipoIngressoResposta] = []
+
+
+# ------------------------------------------------------ Pedidos e ingressos
+class ItemPedido(BaseModel):
+    tipo_ingresso_id: int
+    quantidade: int = Field(ge=1, le=10, description="De 1 a 10 por tipo de ingresso")
+
+
+class PedidoCriar(BaseModel):
+    itens: list[ItemPedido] = Field(min_length=1, max_length=10)
+
+
+class EventoMini(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    titulo: str
+    local: str
+    data_hora: datetime
+    status: str
+
+
+class TipoIngressoMini(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nome: str
+    preco: Decimal
+    evento: EventoMini
+
+
+class IngressoDetalhe(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    codigo_qr: UUID
+    status: str
+    usado_em: datetime | None
+    tipo_ingresso: TipoIngressoMini
+
+
+class PedidoResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    valor_total: Decimal
+    status: str
+    criado_em: datetime
+    ingressos: list[IngressoDetalhe]
+
+
+class ValidarIngresso(BaseModel):
+    codigo_qr: UUID
+
+
+class ValidacaoResposta(BaseModel):
+    mensagem: str
+    ingresso: IngressoDetalhe
