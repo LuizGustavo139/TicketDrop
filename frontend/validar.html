@@ -1,0 +1,76 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Validar entrada</title></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header>
+<main>
+  <div class="intro"><h1>Validar entrada</h1><p>Aponte a câmera para o QR Code do ingresso, ou digite o código.</p></div>
+  <div id="resultado" aria-live="polite"></div>
+  <p><button class="btn" id="cam" type="button">Ligar câmera</button></p>
+  <div id="leitor" hidden></div>
+  <form class="busca" id="manual">
+    <input id="codigo" placeholder="Código do ingresso (cole aqui)" autocomplete="off" aria-label="Código do ingresso">
+    <button class="btn sec">Validar</button>
+  </form>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="js/api.js"></script>
+<script>
+const u = Auth.usuario;
+if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html";
+montarNav();
+const $ = (id) => document.getElementById(id);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let leitor = null, ocupado = false, ultimo = { codigo: "", quando: 0 };
+
+function mostrar(ok, titulo, linhas = []) {
+  $("resultado").innerHTML = '<div class="resultado ' + (ok ? "ok" : "erro") + '"><h2>' + esc(titulo) + "</h2>" + linhas.map((l) => "<p>" + esc(l) + "</p>").join("") + "</div>";
+}
+
+async function validar(texto) {
+  const codigo = String(texto).trim();
+  if (!UUID.test(codigo)) { mostrar(false, "QR Code inválido", ["Esse não é um ingresso deste sistema."]); return; }
+  try {
+    const r = await api("/ingressos/validar", { metodo: "POST", corpo: { codigo_qr: codigo } });
+    const t = r.ingresso.tipo_ingresso;
+    mostrar(true, r.mensagem, [t.evento.titulo, t.nome]);
+  } catch (e) {
+    mostrar(false, "Entrada negada", [e.message]);
+  }
+}
+
+// A câmera lê o mesmo QR várias vezes por segundo; isso evita validar em duplicidade
+async function aoLer(texto) {
+  const agora = Date.now();
+  if (ocupado || (texto === ultimo.codigo && agora - ultimo.quando < 5000)) return;
+  ocupado = true; ultimo = { codigo: texto, quando: agora };
+  await validar(texto);
+  setTimeout(() => { ocupado = false; }, 1500);
+}
+
+async function desligar() {
+  if (leitor) {
+    try { await leitor.stop(); } catch {}
+    try { leitor.clear(); } catch {}
+    leitor = null;
+  }
+  $("leitor").hidden = true;
+  $("cam").textContent = "Ligar câmera";
+}
+
+$("cam").onclick = async () => {
+  if (leitor) { await desligar(); return; }
+  $("leitor").hidden = false;
+  leitor = new Html5Qrcode("leitor");
+  try {
+    await leitor.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } }, aoLer, () => {});
+    $("cam").textContent = "Desligar câmera";
+  } catch {
+    mostrar(false, "Não foi possível abrir a câmera", ["Permita o acesso à câmera no navegador. No celular ela só funciona em HTTPS ou localhost. Você pode digitar o código abaixo."]);
+    await desligar();
+  }
+};
+
+$("manual").onsubmit = async (ev) => {
+  ev.preventDefault();
+  await validar($("codigo").value);
+  $("codigo").value = "";
+};
+</script></body></html>

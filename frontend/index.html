@@ -10,19 +10,18 @@
 <script src="js/api.js"></script>
 <script>
 montarNav();
-let eventos = [];
-const lista = document.getElementById("lista"), dlg = document.getElementById("detalhe");
+let eventos = [], termo = "";
+const lista = document.getElementById("lista"), dlg = document.getElementById("detalhe"), det = document.getElementById("det");
 
-function menorPreco(e) {
-  const p = e.tipos_ingresso.map((t) => Number(t.preco));
-  return p.length ? "a partir de " : "";
-}
 function canhoto(e) {
   if (!e.tipos_ingresso.length) return "<small>Ingressos</small><strong>Em breve</strong>";
+  if (e.tipos_ingresso.every((t) => t.disponiveis <= 0)) return "<small>Ingressos</small><strong>Esgotado</strong>";
   const min = Math.min(...e.tipos_ingresso.map((t) => Number(t.preco)));
   return "<small>a partir de</small><strong>" + (min === 0 ? "Grátis" : brl(min)) + "</strong>";
 }
-async function carregar(busca = "") {
+
+async function carregar(busca = termo) {
+  termo = busca;
   document.getElementById("erro").innerHTML = "";
   try {
     eventos = await api("/eventos" + (busca ? "?busca=" + encodeURIComponent(busca) : ""));
@@ -33,16 +32,66 @@ async function carregar(busca = "") {
     document.getElementById("erro").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
   }
 }
-lista.onclick = (ev) => {
-  const b = ev.target.closest(".ingresso"); if (!b) return;
-  const e = eventos.find((x) => x.id == b.dataset.id);
-  document.getElementById("det").innerHTML =
+
+// Uma linha por tipo de ingresso, com o seletor de quantidade (0 até 10)
+function linhaTipo(t) {
+  const max = Math.min(10, t.disponiveis);
+  const opcoes = Array.from({ length: max + 1 }, (_, n) => '<option value="' + n + '">' + n + "</option>").join("");
+  return '<div class="tipo"><div><b>' + esc(t.nome) + "</b><small>" + (t.disponiveis > 0 ? t.disponiveis + " disponíveis" : "Esgotado") + '</small></div><div class="qtd"><b>' + brl(t.preco) + "</b>" +
+    (max > 0 ? '<select data-tipo="' + t.id + '" data-preco="' + t.preco + '" aria-label="Quantidade de ' + esc(t.nome) + '">' + opcoes + "</select>" : "") + "</div></div>";
+}
+
+function desenhar(id, aviso = "") {
+  const e = eventos.find((x) => x.id == id);
+  if (!e) { dlg.close(); return; }
+  const compravel = e.tipos_ingresso.some((t) => t.disponiveis > 0);
+  let botao = "";
+  if (compravel) botao = Auth.token ? '<button class="btn" id="comprar" disabled>Comprar</button>' : '<a class="btn" href="login.html">Entrar para comprar</a>';
+  det.dataset.evento = e.id;
+  det.innerHTML =
     "<h2>" + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p>" +
     (e.descricao ? "<p>" + esc(e.descricao) + "</p>" : "") +
-    (e.tipos_ingresso.length ? e.tipos_ingresso.map((t) => '<div class="tipo"><div><b>' + esc(t.nome) + "</b><small>" + (t.disponiveis > 0 ? t.disponiveis + " disponíveis" : "Esgotado") + "</small></div><div><b>" + brl(t.preco) + '</b></div></div>').join("") : '<p class="vazio">O organizador ainda não liberou ingressos.</p>') +
-    '<div class="acoes"><button class="btn" disabled title="A compra ainda não está disponível">Comprar (em breve)</button><button class="btn sec" id="fechar">Fechar</button></div>';
+    '<div id="aviso" role="status">' + aviso + "</div>" +
+    (e.tipos_ingresso.length ? e.tipos_ingresso.map(linhaTipo).join("") : '<p class="vazio">O organizador ainda não liberou ingressos.</p>') +
+    (compravel ? '<div class="total"><span>Total</span><span id="total">' + brl(0) + "</span></div>" : "") +
+    '<div class="acoes">' + botao + '<button class="btn sec" id="fechar" type="button">Fechar</button></div>';
   document.getElementById("fechar").onclick = () => dlg.close();
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
+}
+
+function itensEscolhidos() {
+  return [...det.querySelectorAll("select[data-tipo]")]
+    .map((s) => ({ tipo_ingresso_id: Number(s.dataset.tipo), quantidade: Number(s.value), preco: Number(s.dataset.preco) }))
+    .filter((i) => i.quantidade > 0);
+}
+
+// Atualiza o total e liga/desliga o botão quando a quantidade muda
+det.onchange = () => {
+  const itens = itensEscolhidos();
+  const total = itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0);
+  const t = document.getElementById("total"); if (t) t.textContent = brl(total);
+  const b = document.getElementById("comprar"); if (b) b.disabled = itens.length === 0;
+};
+
+det.onclick = async (ev) => {
+  if (ev.target.id !== "comprar") return;
+  const botao = ev.target, id = det.dataset.evento;
+  const itens = itensEscolhidos().map((i) => ({ tipo_ingresso_id: i.tipo_ingresso_id, quantidade: i.quantidade }));
+  if (!itens.length) return;
+  botao.disabled = true; botao.textContent = "Comprando…";
+  try {
+    const p = await api("/pedidos", { metodo: "POST", corpo: { itens } });
+    await carregar();
+    desenhar(id, '<div class="msg ok">Compra realizada! ' + p.ingressos.length + " ingresso(s), total " + brl(p.valor_total) + '. <a href="meus-ingressos.html">Ver meus ingressos</a></div>');
+  } catch (err) {
+    await carregar();   // a disponibilidade pode ter mudado
+    desenhar(id, '<div class="msg">' + esc(err.message) + "</div>");
+  }
+};
+
+lista.onclick = (ev) => {
+  const b = ev.target.closest(".ingresso"); if (!b) return;
+  desenhar(b.dataset.id);
 };
 dlg.onclick = (ev) => { if (ev.target === dlg) dlg.close(); };
 document.getElementById("busca").onsubmit = (ev) => { ev.preventDefault(); carregar(document.getElementById("q").value.trim()); };

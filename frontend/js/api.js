@@ -28,6 +28,13 @@ async function api(caminho, { metodo = "GET", corpo } = {}) {
   }
   if (r.status === 204) return null;
   const dados = await r.json().catch(() => null);
+  if (r.status === 401 && Auth.token && caminho !== "/auth/login") {
+    // Token expirado ou inválido: limpa a sessão e volta para o login
+    localStorage.removeItem("token");
+    localStorage.removeItem("usuario");
+    location.href = "login.html";
+    throw new Error("Sua sessão expirou. Entre novamente.");
+  }
   if (!r.ok) {
     let msg = "Erro " + r.status;
     if (dados && typeof dados.detail === "string") msg = dados.detail;
@@ -46,7 +53,8 @@ function montarNav() {
   document.getElementById("nav").innerHTML =
     '<a href="index.html">Eventos</a>' +
     (u
-      ? (u.tipo === "organizador" ? '<a href="painel.html">Meus eventos</a>' : "") +
+      ? '<a href="meus-ingressos.html">Meus ingressos</a>' +
+        (u.tipo === "organizador" ? '<a href="painel.html">Meus eventos</a><a href="validar.html">Validar entrada</a>' : "") +
         `<span>${esc(u.nome)}</span><button id="sair">Sair</button>`
       : '<a href="login.html">Entrar</a>');
   const sair = document.getElementById("sair");

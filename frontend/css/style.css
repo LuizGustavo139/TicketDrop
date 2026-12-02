@@ -61,3 +61,35 @@ dialog h2{font-size:1.8rem;margin-bottom:6px}
 .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 @media(max-width:760px){.painel-grid{grid-template-columns:1fr}.linha{grid-template-columns:1fr 1fr}.ingresso{grid-template-columns:1fr 140px}.ingresso::before,.ingresso::after{right:127px}}
 @media(max-width:480px){.ingresso{grid-template-columns:1fr}.ingresso .canhoto{border-radius:0 0 10px 10px;border-left:0;border-top:2px dashed var(--tinta)}.ingresso::before,.ingresso::after{display:none}}
+
+/* ===== Compra de ingressos ===== */
+a.btn{display:inline-block;font:600 1rem "Figtree",sans-serif;background:var(--acento);color:#fff;border-radius:6px;padding:10px 18px;text-decoration:none}
+a.btn:hover{filter:brightness(1.1)}
+.tipo .qtd{display:flex;align-items:center;gap:10px}
+.tipo select{width:auto;padding:6px 8px}
+.total{display:flex;justify-content:space-between;font-weight:600;font-size:1.15rem;padding:14px 0 4px;border-top:2px solid var(--tinta);margin-top:6px}
+
+/* ===== Meus ingressos ===== */
+.bilhete{display:grid;grid-template-columns:1fr 210px;background:var(--papel);border-radius:10px;position:relative;box-shadow:0 1px 2px rgba(26,32,64,.12)}
+.bilhete .corpo{padding:22px 24px}
+.bilhete h2{font-size:1.4rem;margin:8px 0 4px}
+.bilhete .meta{color:var(--suave);margin:2px 0}
+.bilhete .canhoto{background:var(--canhoto);border-radius:0 10px 10px 0;border-left:2px dashed var(--tinta);padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.bilhete .qr{background:#fff;padding:8px;border-radius:6px;line-height:0}
+.bilhete .qr img,.bilhete .qr canvas{max-width:100%;height:auto}
+.bilhete .codigo{font:.72rem ui-monospace,Consolas,monospace;color:var(--tinta);opacity:.75}
+.bilhete::before,.bilhete::after{content:"";position:absolute;right:197px;width:26px;height:26px;border-radius:50%;background:var(--fundo)}
+.bilhete::before{top:-13px}.bilhete::after{bottom:-13px}
+.bilhete.usado .canhoto{background:var(--linha)}
+.bilhete.usado .qr{opacity:.35}
+.badge.valido{background:#d9f2e1;color:var(--ok)}
+.badge.usado{background:var(--linha);color:var(--suave)}
+@media(max-width:560px){.bilhete{grid-template-columns:1fr}.bilhete .canhoto{border-radius:0 0 10px 10px;border-left:0;border-top:2px dashed var(--tinta)}.bilhete::before,.bilhete::after{display:none}}
+
+/* ===== Validar entrada ===== */
+#leitor{width:100%;max-width:420px;margin:12px 0;border-radius:10px;overflow:hidden;background:#000}
+.resultado{border-radius:10px;padding:22px;margin:16px 0;text-align:center}
+.resultado h2{font-size:1.8rem}
+.resultado p{margin:6px 0 0;color:var(--tinta)}
+.resultado.ok{background:#e3f5e9}.resultado.ok h2{color:var(--ok)}
+.resultado.erro{background:#fde8ea}.resultado.erro h2{color:var(--erro)}
