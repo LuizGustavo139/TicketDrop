@@ -5,7 +5,7 @@ h1,h2,h3{font-family:"Bricolage Grotesque","Figtree",sans-serif;line-height:1.15
 a{color:var(--acento)}
 :focus-visible{outline:3px solid var(--acento);outline-offset:2px}
 .topo-site{background:var(--tinta);color:#fff}
-.topo-site .in{max-width:1000px;margin:auto;padding:14px 20px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.topo-site .in{max-width:none;margin:0;padding:14px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .marca{font:700 1.3rem "Bricolage Grotesque",sans-serif;color:#fff;text-decoration:none;margin-right:auto}
 #nav{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 #nav a,#nav button{color:#fff;background:none;border:0;font:inherit;cursor:pointer;text-decoration:none}
