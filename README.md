@@ -261,7 +261,7 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 
 ---
 
-## 👤 Autor
+## 👥 Autores
 
-**Luiz Gustavo**: [@LuizGustavo139](https://github.com/LuizGustavo139)
-**Mariana Abrantes**: [@marianaabb](https://github.com/marianaabb)
+- **Luiz Gustavo**: [@LuizGustavo139](https://github.com/LuizGustavo139)
+- **Mariana Abrantes**: [@marianaabb](https://github.com/marianaabb)
