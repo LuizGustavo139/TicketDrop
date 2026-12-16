@@ -19,7 +19,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Cadastro com **confirmação de e-mail**: a conta só é criada depois de digitar o código de 6 dígitos enviado para o e-mail
 - Login com autenticação JWT
 - "Esqueci minha senha" com link de uso único, enviado por e-mail
-- Busca e listagem de eventos publicados
+- Busca e listagem de eventos publicados, com botão "Carregar mais" (20 por vez)
 - Compra de ingressos (até 10 por tipo)
 - Tela "Meus ingressos" com o código QR de cada ingresso
 
@@ -29,7 +29,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade
 - Publicação, cancelamento e exclusão de eventos
 - Validação de ingressos na entrada
-- Relatórios de vendas, receita, ocupação e entradas
+- Relatórios de vendas, receita, ocupação e entradas (a receita usa o preço pago em cada venda, então não muda se o preço for alterado depois)
 
 **Administrador**
 - Tela "Aprovações" para aprovar ou recusar pedidos de organizador
@@ -121,7 +121,7 @@ sistema-ingresso/
 | `eventos` | título, descrição, local, data, status, organizador |
 | `tipos_ingresso` | nome, preço, quantidade total e vendida |
 | `pedidos` | usuário, valor total, status |
-| `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em` |
+| `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra) |
 | `falhas_login` | tentativas de login erradas (e-mail, IP, horário) |
 | `redefinicoes_senha` | links de "esqueci minha senha" (hash do token, validade, uso) |
 | `verificacoes_email` | códigos de confirmação do e-mail no cadastro (hash, tentativas, validade, uso) |
@@ -245,7 +245,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 81 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) e validação do QR. Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 86 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) validação do QR e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -369,7 +369,6 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 - O pagamento é **simulado**; não há integração com gateway de pagamento.
 - Os e-mails saem de um endereço `@gmail.com` (sem domínio próprio), então podem cair na pasta de **spam**. Com um domínio próprio autenticado no Brevo, a entrega melhora bastante.
 - Se nenhum envio estiver configurado (`BREVO_API_KEY` e `SMTP_HOST` vazios), os códigos e links aparecem no terminal ou nos logs do Render, e ninguém consegue concluir o cadastro. Em produção o Brevo precisa estar sempre configurado.
-- O relatório calcula a receita com o **preço atual** de cada tipo de ingresso. Se o preço mudar depois das vendas, o valor do relatório muda junto.
 - No plano gratuito do Render, o backend "dorme" após inatividade e o banco PostgreSQL expira após cerca de 30 dias. Faça backup se os dados forem importantes.
 
 ---
@@ -378,7 +377,6 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 
 - Integração com gateway de pagamento real
 - Envio do ingresso por e-mail depois da compra
-- Guardar o preço pago em cada ingresso (relatório fiel mesmo se o preço mudar)
 - Edição de evento e de tipos de ingresso pelo painel
 
 ---
