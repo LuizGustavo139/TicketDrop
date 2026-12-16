@@ -86,7 +86,7 @@ sistema-ingresso/
 │   │   ├── main.py              # criação da API e CORS
 │   │   ├── models.py            # modelos SQLAlchemy
 │   │   ├── schemas.py           # entrada e saída da API (Pydantic)
-│   │   ├── email.py             # envio de e-mail (SMTP ou terminal)
+│   │   ├── email.py             # envio de e-mail (Brevo, SMTP ou terminal)
 │   │   ├── security.py          # hash de senha, JWT e códigos
 │   │   └── utils.py             # fuso horário e formatação de datas
 │   ├── migrations/              # migrações do banco (Alembic)
@@ -214,7 +214,9 @@ Ele pergunta e-mail, nome e senha. Depois, entre no site com essa conta e use a 
 ...
 ```
 
-**Para enviar de verdade**, preencha as variáveis `SMTP_*` no `.env` (ou no Render). Exemplo com Gmail:
+O sistema usa a primeira opção configurada: **Brevo** (`BREVO_API_KEY`) → **SMTP** (`SMTP_HOST`) → **terminal**. No site publicado o envio é feito pelo Brevo; no computador local, pelo SMTP do Gmail.
+
+**Para enviar de verdade no computador local**, preencha as variáveis `SMTP_*` no `.env`. Exemplo com Gmail:
 
 1. Ative a verificação em duas etapas na conta Google.
 2. Crie uma **senha de app** em https://myaccount.google.com/apppasswords (é uma senha de 16 letras só para o sistema; **não use a senha normal**).
@@ -230,13 +232,14 @@ SMTP_REMETENTE=Ingressos <seu.email@gmail.com>
 
 Outros provedores SMTP (Outlook, Mailtrap etc.) funcionam igual: troque host, porta (587 com STARTTLS ou 465 com SSL), usuário e senha. O link de "esqueci minha senha" começa pelo `FRONTEND_URL`.
 
-> ⚠️ **No Render gratuito o SMTP não funciona**: o plano bloqueia as portas de e-mail (o log mostra `[Errno 101] Network is unreachable`). Lá, use a **API do Brevo**, que envia por HTTPS:
->
-> 1. Crie uma conta gratuita em https://www.brevo.com (300 e-mails por dia).
-> 2. Em **Senders, Domains & Dedicated IPs → Senders**, cadastre o e-mail do `SMTP_REMETENTE` e confirme pelo link que chega nele.
-> 3. Em **SMTP & API → API Keys**, gere uma chave e coloque em `BREVO_API_KEY` (no Render, em *Environment*).
->
-> Com `BREVO_API_KEY` preenchida, o Brevo tem prioridade sobre o SMTP. Ordem usada: Brevo → SMTP → terminal.
+**No Render (produção) o envio é pela API do Brevo**, porque o plano gratuito do Render bloqueia as portas de SMTP (o log mostraria `[Errno 101] Network is unreachable`). O Brevo envia por HTTPS. Para configurar:
+
+1. Crie uma conta gratuita em https://www.brevo.com (300 e-mails por dia) e verifique o telefone.
+2. Em **Configurações → Remetentes, domínios e IPs dedicados → Remetentes**, cadastre o e-mail do `SMTP_REMETENTE` e confirme pelo link que chega nele.
+3. Em **Configurações → SMTP e API → Chaves de API**, gere uma chave com acesso **Restrito** e permissão **E-mails transacionais: Todos** (o resto em *Nenhum*).
+4. No Render, em **sistema-ingresso-api → Environment**, cadastre `BREVO_API_KEY` com a chave e `SMTP_REMETENTE` com o remetente confirmado.
+
+A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cadastro passar a falhar com erro `401` nos logs, gere uma chave nova e troque a `BREVO_API_KEY` no Render.
 
 ---
 
@@ -351,7 +354,7 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`
      (o `alembic upgrade head` aplica migrações novas a cada deploy; o `--proxy-headers` faz o limite de login enxergar o IP real do visitante, e não o do proxy do Render)
-   - Variáveis: `DATABASE_URL` (Internal Database URL), `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `CORS_ORIGINS` (incluindo a URL do frontend), `FRONTEND_URL` e `PYTHON_VERSION`
+   - Variáveis: `DATABASE_URL` (Internal Database URL), `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `CORS_ORIGINS` (incluindo a URL do frontend), `FRONTEND_URL`, `PYTHON_VERSION`, `BREVO_API_KEY` e `SMTP_REMETENTE` (envio de e-mail; veja a seção **E-mails**)
    - Banco que já existia antes do Alembic: rode `alembic stamp 0001_inicial` uma vez apontando para ele **antes** do primeiro deploy com o Start Command novo.
 3. **Static Site (frontend):**
    - Root Directory: `frontend`
@@ -364,7 +367,8 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 ## ⚠️ Limitações conhecidas
 
 - O pagamento é **simulado**; não há integração com gateway de pagamento.
-- Sem SMTP configurado, os códigos de cadastro e os links de "esqueci minha senha" aparecem no terminal (e, no Render, nos **logs** do serviço). Em produção, **configure o SMTP**: sem ele ninguém recebe o código e não consegue se cadastrar, e quem vê os logs consegue redefinir senhas.
+- Os e-mails saem de um endereço `@gmail.com` (sem domínio próprio), então podem cair na pasta de **spam**. Com um domínio próprio autenticado no Brevo, a entrega melhora bastante.
+- Se nenhum envio estiver configurado (`BREVO_API_KEY` e `SMTP_HOST` vazios), os códigos e links aparecem no terminal ou nos logs do Render, e ninguém consegue concluir o cadastro. Em produção o Brevo precisa estar sempre configurado.
 - O relatório calcula a receita com o **preço atual** de cada tipo de ingresso. Se o preço mudar depois das vendas, o valor do relatório muda junto.
 - No plano gratuito do Render, o backend "dorme" após inatividade e o banco PostgreSQL expira após cerca de 30 dias. Faça backup se os dados forem importantes.
 
