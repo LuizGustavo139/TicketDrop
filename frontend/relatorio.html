@@ -1,15 +1,13 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Relatório de vendas</title></head><body>
-<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Relatório de vendas</title><script src="js/api.js"></script></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
   <p><a href="painel.html">← Meus eventos</a></p>
   <div id="msg"></div>
   <div id="conteudo"></div>
 </main>
-<script src="js/api.js"></script>
 <script>
 const u = Auth.usuario;
 if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html";
-montarNav();
 const $ = (id) => document.getElementById(id);
 const id = new URLSearchParams(location.search).get("id");
 

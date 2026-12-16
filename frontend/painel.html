@@ -1,42 +1,92 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Meus eventos</title></head><body>
-<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Meus eventos</title><script src="js/api.js"></script></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
-  <div class="intro"><h1>Meus eventos</h1><p>Crie o evento, adicione os tipos de ingresso e publique quando estiver pronto.</p></div>
-  <div id="msg"></div>
+  <div class="intro">
+    <h1>Meus eventos</h1>
+    <ol class="passos" aria-label="Como funciona"><li>Crie o evento</li><li>Adicione os ingressos</li><li>Publique</li></ol>
+  </div>
+  <div id="msg" aria-live="polite"></div>
   <div id="resumo" class="kpis"></div>
   <div class="painel-grid">
-    <form class="form" id="novo">
-      <h2 style="font-size:1.3rem">Novo evento</h2>
-      <label for="t">Título</label><input id="t" minlength="3" maxlength="150" required>
-      <label for="d">Descrição</label><textarea id="d" rows="3"></textarea>
-      <label for="l">Local</label><input id="l" minlength="2" maxlength="200" required>
-      <label for="h">Data e hora</label><input id="h" type="datetime-local" required>
-      <p><button class="btn">Criar evento</button></p>
+    <form class="form-evento" id="novo">
+      <div class="fe-topo">
+        <span class="fe-icone" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+        <div><h2>Novo evento</h2><p>Ele começa como rascunho e só aparece para o público quando você publicar.</p></div>
+      </div>
+      <div class="campo"><label for="t">Nome do evento</label><input id="t" minlength="3" maxlength="150" required placeholder="Ex.: Festival de Verão 2027"></div>
+      <div class="campo"><label for="d">Descrição <span class="opcional">(opcional)</span></label><textarea id="d" rows="3" placeholder="Atrações, programação, regras de entrada…"></textarea></div>
+      <div class="campo"><label for="l">Local</label><input id="l" minlength="2" maxlength="200" required placeholder="Ex.: Arena Central, São Paulo"></div>
+      <div class="campo"><label for="h">Data e hora</label><input id="h" type="datetime-local" required></div>
+      <button class="btn btn-grande">Criar evento</button>
     </form>
-    <div id="eventos"></div>
+    <div id="eventos" class="ev-lista"></div>
   </div>
 </main>
-<script src="js/api.js"></script>
 <script>
 const u = Auth.usuario;
 if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html";
-montarNav();
 const $ = (id) => document.getElementById(id);
-function aviso(texto, ok) { $("msg").innerHTML = '<div class="msg' + (ok ? " ok" : "") + '">' + esc(texto) + "</div>"; }
+const svg = (d, t = 16) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ic = {
+  local: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+  data: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  mais: svg('<path d="M12 5v14M5 12h14"/>'),
+  lixo: svg('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>'),
+  grafico: svg('<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>'),
+};
+const STATUS = { rascunho: "Rascunho", publicado: "Publicado", cancelado: "Cancelado" };
+const abertos = new Set(); // eventos com o formulário de ingresso aberto
+
+function aviso(texto, ok) {
+  $("msg").innerHTML = '<div class="msg' + (ok ? " ok" : "") + '">' + esc(texto) + "</div>";
+  $("msg").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
 async function rodar(fn, okTexto) {
   try { await fn(); if (okTexto) aviso(okTexto, true); else $("msg").innerHTML = ""; await carregar(); }
   catch (e) { aviso(e.message); }
 }
-function card(e) {
-  const alternar = e.status === "rascunho" ? ["publicado", "Publicar"] : e.status === "publicado" ? ["rascunho", "Voltar a rascunho"] : null;
-  return '<article class="card" data-id="' + e.id + '"><div class="topo"><h3>' + esc(e.titulo) + '</h3><span class="badge ' + e.status + '">' + e.status + '</span></div>' +
-    '<p class="meta" style="color:var(--suave);margin:4px 0">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p>" +
-    '<ul class="tipos">' + (e.tipos_ingresso.map((t) => "<li>" + esc(t.nome) + " — " + brl(t.preco) + " — " + t.quantidade_vendida + "/" + t.quantidade_total + ' vendidos<button class="link" data-acao="del-tipo" data-tipo="' + t.id + '">remover</button></li>').join("") || '<li class="vazio">Nenhum ingresso ainda.</li>') + "</ul>" +
-    '<form class="linha" data-acao="novo-tipo"><input name="nome" placeholder="Nome (ex.: Pista)" required maxlength="80" aria-label="Nome do ingresso"><input name="preco" type="number" min="0" step="0.01" placeholder="Preço" required aria-label="Preço"><input name="qtd" type="number" min="1" step="1" placeholder="Qtd." required aria-label="Quantidade"><button class="btn sec">Adicionar ingresso</button></form>' +
-    '<div class="acoes">' + (alternar ? '<button class="btn" data-acao="status" data-status="' + alternar[0] + '">' + alternar[1] + "</button>" : "") +
-    (e.status !== "cancelado" ? '<button class="btn sec" data-acao="status" data-status="cancelado">Cancelar evento</button>' : "") +
-    '<a class="btn sec" href="relatorio.html?id=' + e.id + '">Ver relatório</a><button class="btn perigo" data-acao="del">Apagar evento</button></div></article>';
+
+function linhaTipo(t) {
+  const pct = t.quantidade_total ? Math.round((t.quantidade_vendida / t.quantidade_total) * 100) : 0;
+  return '<li class="tipo-linha"><div class="tipo-info"><b>' + esc(t.nome) + "</b><span>" + brl(t.preco) + "</span></div>" +
+    '<div class="tipo-vendas"><div class="barra' + (pct >= 100 ? " esgotado" : "") + '"><span style="width:' + pct + '%"></span></div><small>' + t.quantidade_vendida + " de " + t.quantidade_total + " vendidos</small></div>" +
+    '<button class="icone-btn" type="button" data-acao="del-tipo" data-tipo="' + t.id + '" aria-label="Remover ingresso ' + esc(t.nome) + '" title="Remover ingresso">' + ic.lixo + "</button></li>";
 }
+
+function formTipo(e) {
+  const id = e.id;
+  return '<form class="novo-tipo" data-acao="novo-tipo">' +
+    '<div class="campo"><label for="tn-' + id + '">Nome do ingresso</label><input id="tn-' + id + '" name="nome" required maxlength="80" placeholder="Ex.: Pista, VIP, Meia-entrada"></div>' +
+    '<div class="novo-tipo-grid">' +
+      '<div class="campo"><label for="tp-' + id + '">Preço</label><div class="prefixo"><span>R$</span><input id="tp-' + id + '" name="preco" type="number" min="0" step="0.01" required placeholder="0,00"></div></div>' +
+      '<div class="campo"><label for="tq-' + id + '">Quantidade</label><input id="tq-' + id + '" name="qtd" type="number" min="1" step="1" required placeholder="Ex.: 100"></div>' +
+    "</div>" +
+    '<div class="novo-tipo-acoes"><button class="btn sec" type="button" data-acao="fechar-tipo">Cancelar</button><button class="btn">Salvar ingresso</button></div></form>';
+}
+
+function card(e) {
+  const tipos = e.tipos_ingresso, cancelado = e.status === "cancelado";
+  const vendidos = tipos.reduce((s, t) => s + t.quantidade_vendida, 0), total = tipos.reduce((s, t) => s + t.quantidade_total, 0);
+  const dica = e.status === "rascunho"
+    ? '<p class="ev-dica">' + (tipos.length ? "Só você vê este evento. Publique quando os ingressos estiverem prontos." : "Só você vê este evento. Adicione pelo menos um ingresso e depois publique.") + "</p>"
+    : cancelado ? '<p class="ev-dica cancelado">Evento cancelado: ele não aparece mais para o público.</p>' : "";
+  const principal = e.status === "rascunho" ? '<button class="btn" data-acao="status" data-status="publicado">Publicar evento</button>'
+    : e.status === "publicado" ? '<button class="btn sec" data-acao="status" data-status="rascunho">Voltar a rascunho</button>' : "";
+
+  return '<article class="ev-card" data-id="' + e.id + '">' +
+    '<header class="ev-topo"><div><h3>' + esc(e.titulo) + '</h3><p class="ev-meta"><span>' + ic.local + esc(e.local) + "</span><span>" + ic.data + dataBR(e.data_hora) + "</span></p></div>" +
+      '<span class="ev-status ' + e.status + '">' + STATUS[e.status] + "</span></header>" + dica +
+    '<section class="ev-ingressos"><div class="ev-sec"><h4>Ingressos</h4>' + (tipos.length ? "<span>" + vendidos + " de " + total + " vendidos</span>" : "") + "</div>" +
+      '<ul class="tipos-lista">' + (tipos.map(linhaTipo).join("") || '<li class="tipos-vazio">Nenhum tipo de ingresso ainda.</li>') + "</ul>" +
+      (cancelado ? "" : abertos.has(String(e.id)) ? formTipo(e) : '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>") +
+    "</section>" +
+    '<footer class="ev-acoes"><a class="btn-texto" href="relatorio.html?id=' + e.id + '">' + ic.grafico + "Ver relatório</a>" +
+      '<div class="ev-acoes-dir">' +
+        (cancelado ? "" : '<button class="btn-texto" data-acao="status" data-status="cancelado">Cancelar evento</button>') +
+        '<button class="btn-texto risco" data-acao="del">' + ic.lixo + "Apagar</button>" + principal +
+      "</div></footer></article>";
+}
+
 async function carregarResumo() {
   try {
     const r = await api("/relatorios/eventos");
@@ -50,26 +100,54 @@ async function carregarResumo() {
 async function carregar() {
   carregarResumo();
   const lista = await api("/eventos/meus");
-  $("eventos").innerHTML = lista.length ? lista.map(card).join("") : '<p class="vazio">Você ainda não criou nenhum evento. Preencha o formulário para começar.</p>';
+  $("eventos").innerHTML = lista.length ? lista.map(card).join("")
+    : '<div class="ev-vazio"><b>Nenhum evento ainda</b>Preencha o formulário ao lado para criar o seu primeiro.</div>';
 }
-$("novo").onsubmit = (ev) => {
+
+// Não deixa escolher data no passado
+const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+$("h").min = agora.toISOString().slice(0, 16);
+
+$("novo").onsubmit = async (ev) => {
   ev.preventDefault();
-  rodar(async () => {
+  const botao = $("novo").querySelector(".btn-grande");
+  botao.disabled = true; botao.classList.add("carregando");
+  await rodar(async () => {
     await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value } });
     $("novo").reset();
-  }, "Evento criado como rascunho. Adicione ingressos e publique.");
+  }, "Evento criado como rascunho. Agora adicione os ingressos.");
+  botao.disabled = false; botao.classList.remove("carregando");
 };
+
 $("eventos").onclick = (ev) => {
   const b = ev.target.closest("[data-acao]"); if (!b || b.tagName === "FORM") return;
-  const id = b.closest(".card").dataset.id, a = b.dataset.acao;
-  if (a === "status") rodar(() => api("/eventos/" + id, { metodo: "PATCH", corpo: { status: b.dataset.status } }), "Status atualizado.");
+  const cartao = b.closest(".ev-card"), id = cartao.dataset.id, a = b.dataset.acao;
+  if (a === "abrir-tipo") {
+    abertos.add(id);
+    b.outerHTML = formTipo({ id });
+    cartao.querySelector(".novo-tipo input").focus();
+  }
+  if (a === "fechar-tipo") {
+    abertos.delete(id);
+    b.closest("form").outerHTML = '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>";
+  }
+  if (a === "status") {
+    const nomes = { publicado: "Evento publicado.", rascunho: "Evento voltou a ser rascunho.", cancelado: "Evento cancelado." };
+    if (b.dataset.status === "cancelado" && !confirm("Cancelar este evento? Ele deixa de aparecer para o público.")) return;
+    rodar(() => api("/eventos/" + id, { metodo: "PATCH", corpo: { status: b.dataset.status } }), nomes[b.dataset.status]);
+  }
   if (a === "del" && confirm("Apagar este evento? Não dá para desfazer.")) rodar(() => api("/eventos/" + id, { metodo: "DELETE" }), "Evento apagado.");
   if (a === "del-tipo" && confirm("Remover este ingresso?")) rodar(() => api("/eventos/" + id + "/tipos-ingresso/" + b.dataset.tipo, { metodo: "DELETE" }), "Ingresso removido.");
 };
-$("eventos").onsubmit = (ev) => {
+
+$("eventos").onsubmit = async (ev) => {
   ev.preventDefault();
-  const f = ev.target, id = f.closest(".card").dataset.id;
-  rodar(() => api("/eventos/" + id + "/tipos-ingresso", { metodo: "POST", corpo: { nome: f.nome.value, preco: Number(f.preco.value).toFixed(2), quantidade_total: Number(f.qtd.value) } }), "Ingresso adicionado.");
+  const f = ev.target, id = f.closest(".ev-card").dataset.id;
+  await rodar(() => api("/eventos/" + id + "/tipos-ingresso", { metodo: "POST", corpo: { nome: f.nome.value, preco: Number(f.preco.value).toFixed(2), quantidade_total: Number(f.qtd.value) } }), "Ingresso adicionado.");
+  // Formulário continua aberto para adicionar o próximo
+  const campo = document.querySelector('.ev-card[data-id="' + id + '"] .novo-tipo input');
+  if (campo) campo.focus();
 };
-carregar().catch((e) => aviso(e.message));
+$("eventos").classList.add("animar"); // anima os cartões só na primeira carga
+carregar().catch((e) => aviso(e.message)).finally(() => setTimeout(() => $("eventos").classList.remove("animar"), 800));
 </script></body></html>

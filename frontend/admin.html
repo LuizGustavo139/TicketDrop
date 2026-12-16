@@ -1,0 +1,58 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Aprovações</title><script src="js/api.js"></script></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
+<main>
+  <div class="intro"><h1>Aprovações</h1><p>Pessoas que pediram para ser organizadoras. Aprovadas, elas passam a criar eventos e validar entradas.</p></div>
+  <div class="filtro-abas" role="tablist" aria-label="Situação">
+    <button role="tab" type="button" data-status="pendente" aria-selected="true">Pendentes</button>
+    <button role="tab" type="button" data-status="aprovado" aria-selected="false">Aprovados</button>
+    <button role="tab" type="button" data-status="recusado" aria-selected="false">Recusados</button>
+  </div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="lista" class="aprov-lista"></div>
+</main>
+<script>
+const u = Auth.usuario;
+if (!Auth.token || !u || u.tipo !== "admin") location.href = "login.html";
+const $ = (id) => document.getElementById(id);
+let filtro = "pendente";
+const VAZIO = { pendente: "Nenhum pedido esperando aprovação.", aprovado: "Nenhum organizador aprovado ainda.", recusado: "Nenhum pedido recusado." };
+
+function linha(p) {
+  const inicial = esc(String(p.nome || "?").trim().charAt(0).toUpperCase());
+  const quando = new Date(p.criado_em).toLocaleDateString("pt-BR", { dateStyle: "medium" });
+  const acoes = p.organizador_status === "pendente"
+    ? '<button class="btn-texto risco" data-acao="recusar">Recusar</button><button class="btn" data-acao="aprovar">Aprovar</button>'
+    : p.organizador_status === "recusado" ? '<button class="btn sec" data-acao="aprovar">Aprovar mesmo assim</button>' : '<span class="ev-status publicado">Aprovado</span>';
+  return '<article class="aprov-item" data-id="' + p.id + '" data-nome="' + esc(p.nome) + '"><span class="avatar" aria-hidden="true">' + inicial + "</span>" +
+    '<div class="aprov-info"><b>' + esc(p.nome) + "</b><span>" + esc(p.email) + " · pediu em " + quando + "</span></div>" +
+    '<div class="aprov-acoes">' + acoes + "</div></article>";
+}
+
+async function carregar() {
+  try {
+    const lista = await api("/admin/organizadores?status=" + filtro);
+    $("lista").innerHTML = lista.length ? lista.map(linha).join("") : '<div class="ev-vazio"><b>Tudo em dia</b>' + VAZIO[filtro] + "</div>";
+  } catch (e) { $("msg").innerHTML = '<div class="msg">' + esc(e.message) + "</div>"; }
+}
+
+document.querySelector(".filtro-abas").onclick = (ev) => {
+  const b = ev.target.closest("[data-status]"); if (!b) return;
+  filtro = b.dataset.status;
+  document.querySelectorAll(".filtro-abas button").forEach((x) => x.setAttribute("aria-selected", x === b));
+  $("msg").innerHTML = ""; carregar();
+};
+
+$("lista").onclick = async (ev) => {
+  const b = ev.target.closest("[data-acao]"); if (!b) return;
+  const item = b.closest(".aprov-item"), acao = b.dataset.acao, nome = item.dataset.nome;
+  if (acao === "recusar" && !confirm("Recusar o pedido de " + nome + "? A conta continua como cliente.")) return;
+  b.disabled = true;
+  try {
+    await api("/admin/organizadores/" + item.dataset.id + "/" + acao, { metodo: "POST" });
+    $("msg").innerHTML = '<div class="msg ok">' + esc(nome) + (acao === "aprovar" ? " agora é organizador(a)." : ": pedido recusado.") + "</div>";
+    item.classList.add("saindo");
+    setTimeout(carregar, 250);
+  } catch (e) { b.disabled = false; $("msg").innerHTML = '<div class="msg">' + esc(e.message) + "</div>"; }
+};
+carregar();
+</script></body></html>

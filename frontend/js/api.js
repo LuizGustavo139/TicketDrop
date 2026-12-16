@@ -42,7 +42,10 @@ async function api(caminho, { metodo = "GET", corpo } = {}) {
     let msg = "Erro " + r.status;
     if (dados && typeof dados.detail === "string") msg = dados.detail;
     else if (dados && Array.isArray(dados.detail)) msg = dados.detail.map((d) => d.msg).join("; ");
-    throw new Error(msg);
+    const erro = new Error(msg);
+    erro.status = r.status;
+    erro.esperar = Number(r.headers.get("Retry-After")) || 0; // segundos, quando a API pede para aguardar
+    throw erro;
   }
   return dados;
 }
@@ -51,15 +54,58 @@ const brl = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", curren
 const dataBR = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "long", timeStyle: "short" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// Sem suporte a View Transitions entre páginas: usa uma animação simples de entrada.
+if (!("onpagereveal" in window)) document.documentElement.classList.add("sem-vt");
+
 function montarNav() {
   const u = Auth.usuario;
+  const atual = location.pathname.split("/").pop() || "index.html";
+  const link = (href, txt) =>
+    `<a href="${href}"${href === atual ? ' aria-current="page"' : ""}>${txt}</a>`;
+  const links =
+    link("index.html", "Eventos") +
+    (u ? link("meus-ingressos.html", "Meus ingressos") : "") +
+    (u && u.tipo === "organizador" ? link("painel.html", "Meus eventos") + link("validar.html", "Validar entrada") : "") +
+    (u && u.tipo === "admin" ? link("admin.html", "Aprovações") : "");
+  const conta = u
+    ? `<span class="usuario" title="${esc(u.nome)}"><span class="avatar" aria-hidden="true">${esc(String(u.nome || "?").trim().charAt(0).toUpperCase())}</span><span class="nome">${esc(u.nome)}</span></span><button id="sair" class="sair" type="button">Sair</button>`
+    : '<a class="entrar" href="login.html">Entrar</a>';
   document.getElementById("nav").innerHTML =
-    '<a href="index.html">Eventos</a>' +
-    (u
-      ? '<a href="meus-ingressos.html">Meus ingressos</a>' +
-        (u.tipo === "organizador" ? '<a href="painel.html">Meus eventos</a><a href="validar.html">Validar entrada</a>' : "") +
-        `<span>${esc(u.nome)}</span><button id="sair">Sair</button>`
-      : '<a href="login.html">Entrar</a>');
+    `<div class="nav-links">${links}</div><div class="nav-conta">${conta}</div>`;
   const sair = document.getElementById("sair");
   if (sair) sair.onclick = () => Auth.sair();
+  mostrarAvisoGuardado();
+  if (u && !montarNav.conferido) { montarNav.conferido = true; conferirConta(); }
+}
+
+// Os dados da conta ficam guardados desde o login. Confere com a API em segundo plano:
+// assim, por exemplo, um organizador recém-aprovado já vê o menu novo.
+async function conferirConta() {
+  try {
+    const eu = await api("/auth/eu");
+    if (JSON.stringify(eu) !== localStorage.getItem("usuario")) {
+      localStorage.setItem("usuario", JSON.stringify(eu));
+      montarNav();
+    }
+  } catch { /* sem conexão: segue com o que está guardado */ }
+}
+
+// Guarda um aviso para aparecer no canto da tela na PRÓXIMA página aberta
+// (use logo antes de mudar de página). tipo: ok, info ou erro.
+function avisar(texto, tipo = "ok") {
+  sessionStorage.setItem("aviso", JSON.stringify({ texto, tipo }));
+}
+function mostrarAvisoGuardado() {
+  const guardado = sessionStorage.getItem("aviso");
+  if (!guardado || !document.body) return;
+  sessionStorage.removeItem("aviso");
+  const { texto, tipo } = JSON.parse(guardado);
+  const el = document.createElement("div");
+  el.className = "toast " + tipo;
+  el.setAttribute("role", "status");
+  el.innerHTML = `<span>${esc(texto)}</span><button type="button" aria-label="Fechar aviso">×</button>`;
+  document.body.appendChild(el);
+  const fechar = () => { el.classList.add("saindo"); setTimeout(() => el.remove(), 250); };
+  el.querySelector("button").onclick = fechar;
+  setTimeout(fechar, 7000);
 }

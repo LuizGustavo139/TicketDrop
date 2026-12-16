@@ -1,0 +1,85 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Redefinir senha</title><script src="js/api.js"></script></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
+<main>
+  <section class="auth">
+    <div class="auth-topo">
+      <div class="auth-textos">
+        <h1 id="titulo">Esqueceu a senha?</h1>
+        <p id="sub">Informe seu e-mail e enviaremos um link para criar uma nova.</p>
+      </div>
+    </div>
+    <div class="auth-picote" aria-hidden="true"></div>
+    <div class="auth-corpo">
+      <div id="msg" aria-live="polite"></div>
+
+      <form id="f-pedir" class="auth-form">
+        <div class="campo"><label for="pe">E-mail da conta</label><input id="pe" type="email" required autocomplete="email" placeholder="voce@email.com"></div>
+        <button class="btn btn-grande">Enviar link</button>
+      </form>
+
+      <div id="enviado" class="auth-pronto" hidden>
+        <div class="pronto-icone" aria-hidden="true">✓</div>
+        <p><b>Pedido recebido.</b> Se esse e-mail estiver cadastrado, o link chega em instantes e vale por 30 minutos.</p>
+        <p class="dica">Ambiente de testes: o link aparece no terminal onde o backend está rodando.</p>
+      </div>
+
+      <form id="f-nova" class="auth-form" hidden>
+        <div class="campo"><label for="ns">Nova senha</label>
+          <div class="senha"><input id="ns" type="password" minlength="8" maxlength="64" required autocomplete="new-password" placeholder="Crie uma senha" aria-describedby="ns-dica"><button type="button" class="ver" data-alvo="ns" aria-pressed="false">Mostrar</button></div>
+          <small class="dica" id="ns-dica">De 8 a 64 caracteres.</small>
+        </div>
+        <div class="campo"><label for="nc">Repita a nova senha</label><input id="nc" type="password" minlength="8" maxlength="64" required autocomplete="new-password"></div>
+        <button class="btn btn-grande">Salvar nova senha</button>
+      </form>
+
+      <p class="troca"><a class="link-troca" href="login.html">Voltar para o login</a></p>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), msg = $("msg");
+const token = new URLSearchParams(location.search).get("token");
+
+function erro(texto) { msg.innerHTML = '<div class="msg" role="alert">' + esc(texto) + "</div>"; }
+
+async function enviar(form, acao) {
+  const botao = form.querySelector(".btn-grande");
+  botao.disabled = true; botao.classList.add("carregando"); msg.innerHTML = "";
+  try { await acao(); }
+  catch (e) { erro(e.message); }
+  finally { botao.disabled = false; botao.classList.remove("carregando"); }
+}
+
+document.querySelectorAll(".ver").forEach((b) => (b.onclick = () => {
+  const campo = $(b.dataset.alvo), mostrar = campo.type === "password";
+  campo.type = mostrar ? "text" : "password";
+  b.textContent = mostrar ? "Ocultar" : "Mostrar";
+  b.setAttribute("aria-pressed", mostrar);
+}));
+
+if (token) {
+  // Chegou pelo link: criar a nova senha
+  $("titulo").textContent = "Crie uma nova senha";
+  $("sub").textContent = "Depois de salvar, os logins abertos com a senha antiga são encerrados.";
+  $("f-pedir").hidden = true; $("f-nova").hidden = false;
+  $("f-nova").onsubmit = (ev) => {
+    ev.preventDefault();
+    if ($("ns").value !== $("nc").value) { erro("As duas senhas não são iguais."); return; }
+    enviar($("f-nova"), async () => {
+      await api("/auth/redefinir-senha", { metodo: "POST", corpo: { token, nova_senha: $("ns").value } });
+      // O login antigo deste navegador deixou de valer: limpa e manda para o login
+      localStorage.removeItem("token"); localStorage.removeItem("usuario");
+      avisar("Senha alterada! Entre com a nova senha.");
+      location.replace("login.html");
+    });
+  };
+} else {
+  $("f-pedir").onsubmit = (ev) => {
+    ev.preventDefault();
+    enviar($("f-pedir"), async () => {
+      await api("/auth/esqueci-senha", { metodo: "POST", corpo: { email: $("pe").value } });
+      $("f-pedir").hidden = true; $("enviado").hidden = false;
+    });
+  };
+}
+</script></body></html>
