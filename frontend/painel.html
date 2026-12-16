@@ -22,6 +22,20 @@
     <div id="eventos" class="ev-lista"></div>
   </div>
 </main>
+<dialog id="dlg-editar" class="dlg-editar" aria-labelledby="ed-titulo-dlg">
+  <form id="f-editar" method="dialog" novalidate>
+    <div class="fe-topo">
+      <span class="fe-icone" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg></span>
+      <div><h2 id="ed-titulo-dlg">Editar evento</h2><p>Só os campos que você mudar serão salvos.</p></div>
+    </div>
+    <div id="ed-msg" aria-live="polite"></div>
+    <div class="campo"><label for="ed-t">Nome do evento</label><input id="ed-t" minlength="3" maxlength="150" required></div>
+    <div class="campo"><label for="ed-d">Descrição <span class="opcional">(opcional)</span></label><textarea id="ed-d" rows="3"></textarea></div>
+    <div class="campo"><label for="ed-l">Local</label><input id="ed-l" minlength="2" maxlength="200" required></div>
+    <div class="campo"><label for="ed-h">Data e hora</label><input id="ed-h" type="datetime-local" required></div>
+    <div class="dlg-acoes"><button class="btn sec" type="button" id="ed-cancelar">Cancelar</button><button class="btn" id="ed-salvar" value="salvar">Salvar alterações</button></div>
+  </form>
+</dialog>
 <script>
 const u = Auth.usuario;
 if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html";
@@ -33,9 +47,12 @@ const ic = {
   mais: svg('<path d="M12 5v14M5 12h14"/>'),
   lixo: svg('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>'),
   grafico: svg('<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>'),
+  editar: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>'),
 };
 const STATUS = { rascunho: "Rascunho", publicado: "Publicado", cancelado: "Cancelado" };
 const abertos = new Set(); // eventos com o formulário de ingresso aberto
+let eventos = {};            // eventos carregados, por id (para preencher a edição)
+let editandoTipo = null;     // "idEvento:idTipo" do ingresso em edição
 
 function aviso(texto, ok) {
   $("msg").innerHTML = '<div class="msg' + (ok ? " ok" : "") + '">' + esc(texto) + "</div>";
@@ -46,11 +63,29 @@ async function rodar(fn, okTexto) {
   catch (e) { aviso(e.message); }
 }
 
-function linhaTipo(t) {
+function linhaTipo(t, editavel) {
+  if (editandoTipo === t.evento_id + ":" + t.id) return formEditarTipo(t);
   const pct = t.quantidade_total ? Math.round((t.quantidade_vendida / t.quantidade_total) * 100) : 0;
   return '<li class="tipo-linha"><div class="tipo-info"><b>' + esc(t.nome) + "</b><span>" + brl(t.preco) + "</span></div>" +
     '<div class="tipo-vendas"><div class="barra' + (pct >= 100 ? " esgotado" : "") + '"><span style="width:' + pct + '%"></span></div><small>' + t.quantidade_vendida + " de " + t.quantidade_total + " vendidos</small></div>" +
-    '<button class="icone-btn" type="button" data-acao="del-tipo" data-tipo="' + t.id + '" aria-label="Remover ingresso ' + esc(t.nome) + '" title="Remover ingresso">' + ic.lixo + "</button></li>";
+    '<div class="tipo-botoes">' +
+      (editavel ? '<button class="icone-btn editar" type="button" data-acao="editar-tipo" data-tipo="' + t.id + '" aria-label="Editar ingresso ' + esc(t.nome) + '" title="Editar ingresso">' + ic.editar + "</button>" : "") +
+      '<button class="icone-btn" type="button" data-acao="del-tipo" data-tipo="' + t.id + '" aria-label="Remover ingresso ' + esc(t.nome) + '" title="Remover ingresso">' + ic.lixo + "</button>" +
+    "</div></li>";
+}
+
+// Linha do ingresso virando formulário de edição
+function formEditarTipo(t) {
+  const id = t.evento_id + "-" + t.id, vendidos = t.quantidade_vendida;
+  return '<li class="tipo-editando"><form class="editar-tipo" data-acao="salvar-tipo" data-tipo="' + t.id + '">' +
+    '<div class="campo"><label for="etn-' + id + '">Nome do ingresso</label><input id="etn-' + id + '" name="nome" required maxlength="80" value="' + esc(t.nome) + '"></div>' +
+    '<div class="novo-tipo-grid">' +
+      '<div class="campo"><label for="etp-' + id + '">Preço</label><div class="prefixo"><span>R$</span><input id="etp-' + id + '" name="preco" type="number" min="0" step="0.01" required value="' + Number(t.preco).toFixed(2) + '"></div></div>' +
+      '<div class="campo"><label for="etq-' + id + '">Quantidade total</label><input id="etq-' + id + '" name="qtd" type="number" min="' + Math.max(1, vendidos) + '" step="1" required value="' + t.quantidade_total + '"></div>' +
+    "</div>" +
+    '<p class="dica">' + (vendidos ? "Já foram vendidos " + vendidos + ", então a quantidade não pode ficar abaixo disso. Quem já comprou mantém o preço que pagou." : "Nenhum vendido ainda: pode mudar à vontade.") + "</p>" +
+    '<div class="novo-tipo-acoes"><button class="btn sec" type="button" data-acao="cancelar-tipo">Cancelar</button><button class="btn">Salvar</button></div>' +
+    "</form></li>";
 }
 
 function formTipo(e) {
@@ -75,9 +110,11 @@ function card(e) {
 
   return '<article class="ev-card" data-id="' + e.id + '">' +
     '<header class="ev-topo"><div><h3>' + esc(e.titulo) + '</h3><p class="ev-meta"><span>' + ic.local + esc(e.local) + "</span><span>" + ic.data + dataBR(e.data_hora) + "</span></p></div>" +
-      '<span class="ev-status ' + e.status + '">' + STATUS[e.status] + "</span></header>" + dica +
+      '<div class="ev-topo-dir"><span class="ev-status ' + e.status + '">' + STATUS[e.status] + "</span>" +
+        (cancelado ? "" : '<button class="btn-texto ev-editar" type="button" data-acao="editar-evento">' + ic.editar + "Editar</button>") +
+      "</div></header>" + dica +
     '<section class="ev-ingressos"><div class="ev-sec"><h4>Ingressos</h4>' + (tipos.length ? "<span>" + vendidos + " de " + total + " vendidos</span>" : "") + "</div>" +
-      '<ul class="tipos-lista">' + (tipos.map(linhaTipo).join("") || '<li class="tipos-vazio">Nenhum tipo de ingresso ainda.</li>') + "</ul>" +
+      '<ul class="tipos-lista">' + (tipos.map((t) => linhaTipo(t, !cancelado)).join("") || '<li class="tipos-vazio">Nenhum tipo de ingresso ainda.</li>') + "</ul>" +
       (cancelado ? "" : abertos.has(String(e.id)) ? formTipo(e) : '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>") +
     "</section>" +
     '<footer class="ev-acoes"><a class="btn-texto" href="relatorio.html?id=' + e.id + '">' + ic.grafico + "Ver relatório</a>" +
@@ -100,6 +137,7 @@ async function carregarResumo() {
 async function carregar() {
   carregarResumo();
   const lista = await api("/eventos/meus");
+  eventos = Object.fromEntries(lista.map((e) => [String(e.id), e]));
   $("eventos").innerHTML = lista.length ? lista.map(card).join("")
     : '<div class="ev-vazio"><b>Nenhum evento ainda</b>Preencha o formulário ao lado para criar o seu primeiro.</div>';
 }
@@ -127,6 +165,13 @@ $("eventos").onclick = (ev) => {
     b.outerHTML = formTipo({ id });
     cartao.querySelector(".novo-tipo input").focus();
   }
+  if (a === "editar-evento") abrirEdicao(id);
+  if (a === "editar-tipo" || a === "cancelar-tipo") {
+    editandoTipo = a === "editar-tipo" ? id + ":" + b.dataset.tipo : null;
+    cartao.outerHTML = card(eventos[id]);
+    const campo = document.querySelector('.ev-card[data-id="' + id + '"] .editar-tipo input');
+    if (campo) campo.focus();
+  }
   if (a === "fechar-tipo") {
     abertos.delete(id);
     b.closest("form").outerHTML = '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>";
@@ -143,11 +188,82 @@ $("eventos").onclick = (ev) => {
 $("eventos").onsubmit = async (ev) => {
   ev.preventDefault();
   const f = ev.target, id = f.closest(".ev-card").dataset.id;
+  if (f.dataset.acao === "salvar-tipo") return salvarTipo(f, id);
   await rodar(() => api("/eventos/" + id + "/tipos-ingresso", { metodo: "POST", corpo: { nome: f.nome.value, preco: Number(f.preco.value).toFixed(2), quantidade_total: Number(f.qtd.value) } }), "Ingresso adicionado.");
   // Formulário continua aberto para adicionar o próximo
   const campo = document.querySelector('.ev-card[data-id="' + id + '"] .novo-tipo input');
   if (campo) campo.focus();
 };
+// Salva a edição de um tipo de ingresso, enviando só o que mudou
+async function salvarTipo(f, idEvento) {
+  const t = eventos[idEvento].tipos_ingresso.find((x) => String(x.id) === f.dataset.tipo);
+  const mudou = {};
+  const nome = f.nome.value.trim(), preco = Number(f.preco.value).toFixed(2), qtd = Number(f.qtd.value);
+  if (nome !== t.nome) mudou.nome = nome;
+  if (preco !== Number(t.preco).toFixed(2)) mudou.preco = preco;
+  if (qtd !== t.quantidade_total) mudou.quantidade_total = qtd;
+  if (!Object.keys(mudou).length) {
+    editandoTipo = null;
+    f.closest(".ev-card").outerHTML = card(eventos[idEvento]);
+    return;
+  }
+  const botao = f.querySelector(".btn:not(.sec)");
+  botao.disabled = true;
+  await rodar(async () => {
+    await api("/eventos/" + idEvento + "/tipos-ingresso/" + t.id, { metodo: "PATCH", corpo: mudou });
+    editandoTipo = null;
+  }, "Ingresso atualizado.");
+  botao.disabled = false;
+}
+
+// ---------- Edição do evento (janela) ----------
+let editandoEvento = null;
+
+// Data da API (com fuso) -> valor do campo datetime-local, no horário do computador
+function paraCampoData(iso) {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function abrirEdicao(id) {
+  const e = eventos[id];
+  editandoEvento = id;
+  $("ed-t").value = e.titulo;
+  $("ed-d").value = e.descricao || "";
+  $("ed-l").value = e.local;
+  $("ed-h").value = paraCampoData(e.data_hora);
+  $("ed-msg").innerHTML = "";
+  $("dlg-editar").showModal();
+  $("ed-t").focus();
+}
+$("ed-cancelar").onclick = () => $("dlg-editar").close();
+$("dlg-editar").onclick = (ev) => { if (ev.target === $("dlg-editar")) $("dlg-editar").close(); };
+
+$("f-editar").onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (!$("f-editar").reportValidity()) return;
+  const e = eventos[editandoEvento], mudou = {};
+  const titulo = $("ed-t").value.trim(), desc = $("ed-d").value.trim(), local = $("ed-l").value.trim(), data = $("ed-h").value;
+  if (titulo !== e.titulo) mudou.titulo = titulo;
+  if (desc !== (e.descricao || "")) mudou.descricao = desc || null;
+  if (local !== e.local) mudou.local = local;
+  if (data !== paraCampoData(e.data_hora)) mudou.data_hora = data; // só valida "data no futuro" se mudar
+  if (!Object.keys(mudou).length) { $("dlg-editar").close(); return; }
+
+  const botao = $("ed-salvar");
+  botao.disabled = true; botao.classList.add("carregando");
+  try {
+    await api("/eventos/" + editandoEvento, { metodo: "PATCH", corpo: mudou });
+    $("dlg-editar").close();
+    aviso("Evento atualizado.", true);
+    await carregar();
+  } catch (err) {
+    $("ed-msg").innerHTML = '<div class="msg" role="alert">' + esc(err.message) + "</div>";
+  } finally {
+    botao.disabled = false; botao.classList.remove("carregando");
+  }
+};
+
 $("eventos").classList.add("animar"); // anima os cartões só na primeira carga
 carregar().catch((e) => aviso(e.message)).finally(() => setTimeout(() => $("eventos").classList.remove("animar"), 800));
 </script></body></html>

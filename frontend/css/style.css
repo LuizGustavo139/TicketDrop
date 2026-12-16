@@ -187,8 +187,8 @@ button.btn-grande.carregando,button.btn-grande.carregando:disabled{background:va
 .ev-sec h4{margin:0;font:700 1rem "Bricolage Grotesque",sans-serif}
 .ev-sec span{color:var(--suave);font-size:.85rem}
 .tipos-lista{list-style:none;margin:0;padding:0;border:1.5px solid var(--linha);border-radius:12px;overflow:hidden}
-.tipo-linha{display:grid;grid-template-columns:minmax(0,1fr) 180px 36px;gap:14px;align-items:center;padding:12px 10px 12px 16px}
-.tipo-linha+.tipo-linha{border-top:1px solid var(--linha)}
+.tipo-linha{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;gap:14px;align-items:center;padding:12px 10px 12px 16px}
+.tipo-linha+.tipo-linha,.tipo-linha+.tipo-editando,.tipo-editando+.tipo-linha{border-top:1px solid var(--linha)}
 .tipo-info b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tipo-info span{color:var(--acento);font-weight:600;font-size:.92rem}
 .tipo-vendas small{display:block;color:var(--suave);font-size:.8rem;margin-top:4px}
@@ -223,7 +223,7 @@ button.btn-grande.carregando,button.btn-grande.carregando:disabled{background:va
 .badge.publicado{background:#d9f2e1;color:var(--ok)}.badge.cancelado{background:#fde8ea;color:var(--erro)}
 .acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 @media(max-width:860px){.painel-grid{grid-template-columns:1fr}.form-evento{position:static}}
-@media(max-width:560px){.tipo-linha{grid-template-columns:minmax(0,1fr) 36px}.tipo-vendas{grid-row:2;grid-column:1/-1}.novo-tipo-grid{grid-template-columns:1fr}.ev-acoes{flex-direction:column;align-items:stretch}.ev-acoes-dir{justify-content:space-between}.ev-acoes-dir .btn{order:-1;flex-basis:100%}}
+@media(max-width:560px){.tipo-linha{grid-template-columns:minmax(0,1fr) auto}.tipo-vendas{grid-row:2;grid-column:1/-1}.novo-tipo-grid{grid-template-columns:1fr}.ev-acoes{flex-direction:column;align-items:stretch}.ev-acoes-dir{justify-content:space-between}.ev-acoes-dir .btn{order:-1;flex-basis:100%}}
 @media(max-width:760px){.ingresso{grid-template-columns:1fr 140px}.ingresso::before,.ingresso::after{right:127px}}
 @media(max-width:480px){.ingresso{grid-template-columns:1fr}.ingresso .canhoto{border-radius:0 0 10px 10px;border-left:0;border-top:2px dashed var(--tinta)}.ingresso::before,.ingresso::after{display:none}}
 
@@ -336,3 +336,28 @@ button.btn-mais.carregando,button.btn-mais.carregando:disabled{color:transparent
 .btn-mais.carregando::after{content:"";position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(43,68,255,.25);border-top-color:var(--acento);animation:girar .7s linear infinite}
 .ingresso.entrando{animation:.45s cubic-bezier(.2,.8,.3,1) both entrar-pagina}
 @media(prefers-reduced-motion:reduce){.ingresso.entrando,.btn-mais.carregando::after{animation:none}}
+
+/* ===== Edição de evento e de ingresso ===== */
+.ev-topo-dir{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0}
+.ev-editar{padding:6px 10px;font-size:.85rem;color:var(--acento)}
+.ev-editar:hover{background:#eef1ff}
+.tipo-botoes{display:flex;gap:2px}
+.icone-btn.editar:hover{background:#eef1ff;color:var(--acento)}
+.tipo-editando{padding:14px 16px;background:#f6f8fc}
+.editar-tipo{animation:.3s cubic-bezier(.2,.8,.3,1) both abrir-form}
+.editar-tipo .campo+.novo-tipo-grid{margin-top:12px}
+.editar-tipo .campo :is(input,textarea){height:44px;background:#fff}
+.editar-tipo .dica{margin:10px 0 0}
+.dlg-editar{max-width:480px;border-radius:16px;padding:24px;box-shadow:0 24px 60px -16px rgba(10,14,35,.45)}
+.dlg-editar[open]{animation:.3s cubic-bezier(.2,.8,.3,1) both abrir-dialogo}
+.dlg-editar h2{font-size:1.35rem;margin:0}
+.dlg-editar .campo{margin-top:14px}
+.dlg-editar textarea{height:auto;min-height:84px;padding:12px 14px;resize:vertical;line-height:1.45}
+.dlg-editar .msg{margin:14px 0 0}
+.dlg-acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
+.dlg-acoes .btn{padding:10px 18px;border-radius:10px}
+.dlg-acoes button.btn.carregando,.dlg-acoes button.btn.carregando:disabled{position:relative;color:transparent;background:var(--acento);cursor:progress}
+.dlg-acoes button.btn.carregando::after{content:"";position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;animation:girar .7s linear infinite}
+@keyframes abrir-dialogo{from{opacity:0;transform:translateY(14px) scale(.98)}}
+@media(prefers-reduced-motion:reduce){.editar-tipo,.dlg-editar[open],.dlg-acoes button.btn.carregando::after{animation:none}}
+@media(max-width:560px){.ev-topo{flex-wrap:wrap}.ev-topo-dir{flex-direction:row;align-items:center}}
