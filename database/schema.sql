@@ -92,7 +92,10 @@ CREATE TABLE ingressos (
   codigo_qr         UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
   status            VARCHAR(20) NOT NULL DEFAULT 'valido'
                     CHECK (status IN ('valido', 'usado', 'cancelado')),
-  usado_em          TIMESTAMPTZ
+  usado_em          TIMESTAMPTZ,
+  -- Preço no momento da compra (o relatório usa este valor, não o preço atual)
+  preco_pago        NUMERIC(10,2) NOT NULL
+                    CONSTRAINT ingressos_preco_pago_check CHECK (preco_pago >= 0)
 );
 
 CREATE INDEX idx_ingressos_pedido ON ingressos (pedido_id);

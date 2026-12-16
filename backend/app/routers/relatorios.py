@@ -19,9 +19,8 @@ from app.utils import FUSO_BR, com_fuso
 
 router = APIRouter(prefix="/relatorios", tags=["Relatórios"])
 
-# Atenção: a receita é calculada com o preço ATUAL de cada tipo de ingresso
-# (vendidos x preço). Se o organizador mudar o preço depois de vender, o
-# relatório passa a refletir o preço novo.
+# A receita soma o preço PAGO em cada ingresso (gravado na compra), então não
+# muda se o organizador alterar o preço do tipo de ingresso depois de vender.
 
 
 def _dec(valor) -> Decimal:
@@ -45,20 +44,29 @@ def relatorio_geral(
     """Resumo de todos os eventos do organizador logado (vendas, receita e entradas)."""
     vendidos = func.coalesce(func.sum(TipoIngresso.quantidade_vendida), 0)
     capacidade = func.coalesce(func.sum(TipoIngresso.quantidade_total), 0)
-    receita = func.coalesce(
-        func.sum(TipoIngresso.quantidade_vendida * TipoIngresso.preco), 0
-    )
 
     linhas = db.execute(
         select(
             Evento.id, Evento.titulo, Evento.data_hora, Evento.status,
-            vendidos, capacidade, receita,
+            vendidos, capacidade,
         )
         .outerjoin(TipoIngresso, TipoIngresso.evento_id == Evento.id)
         .where(Evento.organizador_id == usuario.id)
         .group_by(Evento.id, Evento.titulo, Evento.data_hora, Evento.status)
         .order_by(Evento.data_hora.desc())
     ).all()
+
+    # Receita por evento: soma do preço pago nos ingressos de pedidos pagos
+    receitas = dict(
+        db.execute(
+            select(TipoIngresso.evento_id, func.sum(Ingresso.preco_pago))
+            .join(Ingresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
+            .join(Pedido, Ingresso.pedido_id == Pedido.id)
+            .join(Evento, Evento.id == TipoIngresso.evento_id)
+            .where(Evento.organizador_id == usuario.id, Pedido.status == "pago")
+            .group_by(TipoIngresso.evento_id)
+        ).all()
+    )
 
     # Ingressos já validados na entrada, por evento
     usados = dict(
@@ -80,10 +88,10 @@ def relatorio_geral(
             ingressos_vendidos=int(v),
             capacidade=int(c),
             ingressos_usados=int(usados.get(eid, 0)),
-            receita=_dec(r),
+            receita=_dec(receitas.get(eid)),
             ocupacao=_ocupacao(int(v), int(c)),
         )
-        for eid, titulo, data_hora, status, v, c, r in linhas
+        for eid, titulo, data_hora, status, v, c in linhas
     ]
     return RelatorioGeral(
         ingressos_vendidos=sum(e.ingressos_vendidos for e in eventos),
@@ -128,6 +136,15 @@ def relatorio_evento(
         ).all()
     )
 
+    receita_por_tipo = dict(
+        db.execute(
+            select(Ingresso.tipo_ingresso_id, func.sum(Ingresso.preco_pago))
+            .join(Pedido, Ingresso.pedido_id == Pedido.id)
+            .where(Ingresso.tipo_ingresso_id.in_(ids_tipos), Pedido.status == "pago")
+            .group_by(Ingresso.tipo_ingresso_id)
+        ).all()
+    )
+
     tipos = [
         RelatorioTipo(
             tipo_ingresso_id=t.id,
@@ -136,14 +153,14 @@ def relatorio_evento(
             quantidade_total=t.quantidade_total,
             quantidade_vendida=t.quantidade_vendida,
             ingressos_usados=int(usados_por_tipo.get(t.id, 0)),
-            receita=t.preco * t.quantidade_vendida,
+            receita=_dec(receita_por_tipo.get(t.id)),
         )
         for t in evento.tipos_ingresso
     ]
 
     # Vendas por dia (no horário de Brasília). Um registro por ingresso vendido.
     vendas = db.execute(
-        select(Pedido.criado_em, TipoIngresso.preco)
+        select(Pedido.criado_em, Ingresso.preco_pago)
         .select_from(Ingresso)
         .join(Pedido, Ingresso.pedido_id == Pedido.id)
         .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)

@@ -174,6 +174,7 @@ class IngressoDetalhe(BaseModel):
     codigo_qr: UUID
     status: str
     usado_em: datetime | None
+    preco_pago: Decimal = Field(description="Preço pago na compra (não muda se o organizador alterar o preço depois)")
     tipo_ingresso: TipoIngressoMini
 
 
@@ -212,11 +213,11 @@ class ResumoEvento(BaseModel):
 class RelatorioTipo(BaseModel):
     tipo_ingresso_id: int
     nome: str
-    preco: Decimal
+    preco: Decimal = Field(description="Preço ATUAL do tipo de ingresso")
     quantidade_total: int
     quantidade_vendida: int
     ingressos_usados: int
-    receita: Decimal
+    receita: Decimal = Field(description="Soma do preço pago em cada ingresso vendido")
 
 
 class VendaDia(BaseModel):

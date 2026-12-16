@@ -111,7 +111,7 @@ def criar_pedido(
             qtd = quantidades[tipo.id]
             tipo.quantidade_vendida += qtd
             for _ in range(qtd):
-                pedido.ingressos.append(Ingresso(tipo_ingresso_id=tipo.id))
+                pedido.ingressos.append(Ingresso(tipo_ingresso_id=tipo.id, preco_pago=tipo.preco))
 
         db.commit()
     except Exception:

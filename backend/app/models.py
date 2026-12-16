@@ -96,6 +96,8 @@ class Ingresso(Base):
     )
     status: Mapped[str] = mapped_column(String(20), server_default="valido")
     usado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Preço no momento da compra: o relatório usa este valor, não o preço atual do tipo
+    preco_pago: Mapped[Decimal] = mapped_column(Numeric(10, 2))
 
     pedido: Mapped["Pedido"] = relationship(back_populates="ingressos")
     tipo_ingresso: Mapped["TipoIngresso"] = relationship()
