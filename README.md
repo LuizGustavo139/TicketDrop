@@ -16,17 +16,30 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 ## ✨ Funcionalidades
 
 **Cliente**
-- Cadastro e login com autenticação JWT
+- Cadastro com **confirmação de e-mail**: a conta só é criada depois de digitar o código de 6 dígitos enviado para o e-mail
+- Login com autenticação JWT
+- "Esqueci minha senha" com link de uso único, enviado por e-mail
 - Busca e listagem de eventos publicados
 - Compra de ingressos (até 10 por tipo)
 - Tela "Meus ingressos" com o código QR de cada ingresso
 
 **Organizador**
+- Cadastro sujeito a **aprovação de um administrador** (até lá, a conta funciona como cliente)
 - Criação de eventos (nascem como `rascunho`)
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade
 - Publicação, cancelamento e exclusão de eventos
 - Validação de ingressos na entrada
 - Relatórios de vendas, receita, ocupação e entradas
+
+**Administrador**
+- Tela "Aprovações" para aprovar ou recusar pedidos de organizador
+
+**Segurança**
+- Login bloqueado por 15 minutos depois de 5 senhas erradas no mesmo e-mail (ou 20 vindas do mesmo IP)
+- Mesma resposta e mesmo tempo de resposta para "e-mail não existe" e "senha errada", para não revelar quem tem conta
+- Link de redefinição de senha vale 30 minutos e uma única vez; no banco fica só o hash dele
+- Trocar a senha encerra todos os logins abertos com a senha antiga
+- Código de verificação do e-mail: vale 10 minutos, aceita 5 tentativas, pode ser reenviado a cada 60 segundos (até 5 por hora) e fica guardado só como hash (HMAC)
 
 **Regras de negócio**
 - A compra é uma **transação única**: ou o pedido inteiro é gravado, ou nada é.
@@ -44,6 +57,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 | Camada | Tecnologias |
 |---|---|
 | Backend | Python 3.13, FastAPI, SQLAlchemy 2, Pydantic v2, psycopg 3 |
+| Migrações | Alembic |
+| Testes | pytest (com PostgreSQL de verdade) |
 | Autenticação | JWT (PyJWT) e hash de senha com bcrypt |
 | Banco | PostgreSQL |
 | Frontend | HTML, CSS e JavaScript (sem framework) |
@@ -58,31 +73,42 @@ sistema-ingresso/
 ├── backend/
 │   ├── app/
 │   │   ├── routers/
-│   │   │   ├── auth.py          # cadastro, login e dados do usuário
+│   │   │   ├── admin.py         # aprovação de organizadores
+│   │   │   ├── auth.py          # cadastro, login, limite de tentativas e redefinição de senha
 │   │   │   ├── eventos.py       # eventos e tipos de ingresso
 │   │   │   ├── pedidos.py       # compra de ingressos
 │   │   │   ├── ingressos.py     # meus ingressos e validação do QR
 │   │   │   └── relatorios.py    # relatórios do organizador
+│   │   ├── cli.py               # comando para criar o primeiro admin
 │   │   ├── config.py            # configurações (variáveis de ambiente)
 │   │   ├── database.py          # conexão com o PostgreSQL
 │   │   ├── deps.py              # usuário logado e controle de perfil
 │   │   ├── main.py              # criação da API e CORS
 │   │   ├── models.py            # modelos SQLAlchemy
 │   │   ├── schemas.py           # entrada e saída da API (Pydantic)
-│   │   ├── security.py          # hash de senha e JWT
+│   │   ├── email.py             # envio de e-mail (SMTP ou terminal)
+│   │   ├── security.py          # hash de senha, JWT e códigos
 │   │   └── utils.py             # fuso horário e formatação de datas
+│   ├── migrations/              # migrações do banco (Alembic)
+│   ├── tests/                   # testes automatizados (pytest)
+│   ├── alembic.ini
 │   ├── .env.example
-│   └── requirements.txt
+│   ├── .env.test.example        # banco local para os testes
+│   ├── requirements.txt
+│   └── requirements-dev.txt     # + pytest e httpx2
 ├── database/
-│   └── schema.sql               # criação das tabelas
+│   └── schema.sql               # visão do banco completo (referência)
 └── frontend/
     ├── css/style.css
     ├── js/api.js                # comunicação com a API
     ├── index.html               # lista de eventos
     ├── login.html
+    ├── redefinir-senha.html     # esqueci minha senha / nova senha
     ├── meus-ingressos.html
     ├── painel.html              # painel do organizador
-    └── relatorio.html
+    ├── relatorio.html
+    ├── validar.html             # leitura do QR na entrada
+    └── admin.html               # aprovação de organizadores
 ```
 
 ### Modelo de dados
@@ -91,11 +117,14 @@ sistema-ingresso/
 
 | Tabela | Conteúdo |
 |---|---|
-| `usuarios` | nome, e-mail, hash da senha, tipo (`cliente` ou `organizador`) |
+| `usuarios` | nome, e-mail, hash da senha, tipo (`cliente`, `organizador` ou `admin`), `organizador_status`, `senha_alterada_em` |
 | `eventos` | título, descrição, local, data, status, organizador |
 | `tipos_ingresso` | nome, preço, quantidade total e vendida |
 | `pedidos` | usuário, valor total, status |
 | `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em` |
+| `falhas_login` | tentativas de login erradas (e-mail, IP, horário) |
+| `redefinicoes_senha` | links de "esqueci minha senha" (hash do token, validade, uso) |
+| `verificacoes_email` | códigos de confirmação do e-mail no cadastro (hash, tentativas, validade, uso) |
 
 ---
 
@@ -114,15 +143,7 @@ git clone https://github.com/LuizGustavo139/sistema-ingresso.git
 cd sistema-ingresso
 ```
 
-### 2. Criar o banco de dados
-
-Crie um banco PostgreSQL vazio e rode o script `database/schema.sql` nele (pelo pgAdmin, usando o *Query Tool*, ou pelo `psql`):
-
-```bash
-psql -d NOME_DO_BANCO -f database/schema.sql
-```
-
-### 3. Configurar e rodar o backend
+### 2. Configurar o backend
 
 ```bash
 cd backend
@@ -141,7 +162,28 @@ pip install -r requirements.txt
 cp .env.example .env     # no Windows: copy .env.example .env
 ```
 
-Edite o `.env` com os seus dados (veja a tabela abaixo) e inicie o servidor **de dentro da pasta `backend/`**:
+Edite o `.env` com os seus dados (veja a tabela abaixo).
+
+### 3. Criar as tabelas (Alembic)
+
+Crie um banco PostgreSQL **vazio** (no pgAdmin: *Databases > Create > Database*) e, de dentro da pasta `backend/`, aplique as migrações:
+
+```bash
+alembic upgrade head
+```
+
+O comando mostra em qual banco vai agir (`Banco de destino: ...`). Sempre que alguém criar uma migração nova, rode `alembic upgrade head` de novo.
+
+> **Banco criado antes do Alembic** (pelo `schema.sql` antigo, como o do Render): ele já tem as tabelas da primeira versão. Marque isso **uma única vez** e depois aplique o resto:
+>
+> ```bash
+> alembic stamp 0001_inicial
+> alembic upgrade head
+> ```
+
+### 4. Rodar o backend
+
+De dentro da pasta `backend/`:
 
 ```bash
 uvicorn app.main:app --reload
@@ -149,9 +191,63 @@ uvicorn app.main:app --reload
 
 A API fica em `http://127.0.0.1:8000` e a documentação em `http://127.0.0.1:8000/docs`.
 
-### 4. Rodar o frontend
+### 5. Rodar o frontend
 
 Abra a pasta `frontend/` no VS Code e clique em **Go Live** (Live Server) no `index.html`. Ele abre em `http://127.0.0.1:5500`. Em ambiente local, o `js/api.js` usa automaticamente a API em `http://127.0.0.1:8000`.
+
+### 6. Criar o primeiro administrador
+
+Quem se cadastra como organizador precisa ser aprovado por um admin. Para criar o primeiro (ou transformar uma conta existente em admin), de dentro de `backend/`:
+
+```bash
+python -m app.cli criar-admin
+```
+
+Ele pergunta e-mail, nome e senha. Depois, entre no site com essa conta e use a aba **Aprovações**.
+
+### E-mails (código de cadastro e "esqueci minha senha")
+
+**Sem SMTP configurado** (`SMTP_HOST` vazio), os e-mails aparecem **no terminal do backend**, bom para testar localmente:
+
+```
+[e-mail para ana@email.com] Seu código de verificação: 042137
+...
+```
+
+**Para enviar de verdade**, preencha as variáveis `SMTP_*` no `.env` (ou no Render). Exemplo com Gmail:
+
+1. Ative a verificação em duas etapas na conta Google.
+2. Crie uma **senha de app** em https://myaccount.google.com/apppasswords (é uma senha de 16 letras só para o sistema; **não use a senha normal**).
+3. No `.env`:
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORTA=587
+SMTP_USUARIO=seu.email@gmail.com
+SMTP_SENHA=a-senha-de-app-de-16-letras
+SMTP_REMETENTE=Ingressos <seu.email@gmail.com>
+```
+
+Outros provedores (Brevo, Outlook, Mailtrap etc.) funcionam igual: troque host, porta (587 com STARTTLS ou 465 com SSL), usuário e senha. O link de "esqueci minha senha" começa pelo `FRONTEND_URL`.
+
+---
+
+## 🧪 Testes automatizados
+
+São 76 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (com um servidor SMTP falso), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) e validação do QR. Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+
+> ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
+
+1. No pgAdmin, crie um banco vazio chamado `sistema_ingresso_teste`.
+2. Em `backend/`, copie `.env.test.example` para `.env.test` e coloque a senha do seu PostgreSQL local.
+3. Instale as dependências de desenvolvimento e rode:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Os testes também aplicam as migrações do Alembic do zero, então servem para conferir que elas funcionam. Em CI, dá para passar o banco pela variável `TEST_DATABASE_URL` em vez do arquivo.
 
 ---
 
@@ -163,6 +259,11 @@ Abra a pasta `frontend/` no VS Code e clique em **Go Live** (Live Server) no `in
 | `SECRET_KEY` | Chave secreta do JWT | gere com o comando abaixo |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Validade do token, em minutos | `60` |
 | `CORS_ORIGINS` | Origens do frontend liberadas, separadas por vírgula | `http://127.0.0.1:5500,http://localhost:5500` |
+| `FRONTEND_URL` | Endereço do frontend, usado no link de "esqueci minha senha" | `http://127.0.0.1:5500` |
+| `SMTP_HOST` | Servidor de e-mail. Vazio = e-mails no terminal | `smtp.gmail.com` |
+| `SMTP_PORTA` | 587 (STARTTLS) ou 465 (SSL) | `587` |
+| `SMTP_USUARIO` / `SMTP_SENHA` | Login no servidor de e-mail (no Gmail, use uma senha de app) | |
+| `SMTP_REMETENTE` | Quem aparece como remetente | `Ingressos <seu.email@gmail.com>` |
 
 Para gerar uma `SECRET_KEY`:
 
@@ -182,9 +283,12 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 
 | Método | Rota | Quem acessa | Descrição |
 |---|---|---|---|
-| POST | `/auth/cadastro` | público | Cria uma conta |
-| POST | `/auth/login` | público | Devolve o token JWT |
+| POST | `/auth/cadastro/codigo` | público | Envia o código de 6 dígitos para o e-mail (1º passo do cadastro) |
+| POST | `/auth/cadastro` | público | Cria a conta com o código recebido (organizador fica `pendente`) |
+| POST | `/auth/login` | público | Devolve o token JWT (bloqueia após várias senhas erradas) |
 | GET | `/auth/eu` | logado | Dados do usuário |
+| POST | `/auth/esqueci-senha` | público | Gera o link de redefinição de senha |
+| POST | `/auth/redefinir-senha` | público | Troca a senha usando o token do link |
 | GET | `/eventos` | público | Lista eventos publicados (com busca e paginação) |
 | GET | `/eventos/{id}` | público | Detalhes do evento |
 | GET | `/eventos/meus` | organizador | Eventos do organizador, inclusive rascunhos |
@@ -199,11 +303,14 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | POST | `/ingressos/validar` | organizador | Valida o QR na entrada |
 | GET | `/relatorios/eventos` | organizador | Resumo geral |
 | GET | `/relatorios/eventos/{id}` | organizador | Relatório de um evento |
+| GET | `/admin/organizadores` | admin | Pedidos de organizador (`?status=pendente`, `aprovado` ou `recusado`) |
+| POST | `/admin/organizadores/{id}/aprovar` | admin | Aprova o organizador |
+| POST | `/admin/organizadores/{id}/recusar` | admin | Recusa o pedido (a conta continua como cliente) |
 | GET | `/saude` | público | Verifica se a API está no ar |
 
 ### Fluxo de uso
 
-1. O organizador se cadastra com `"tipo": "organizador"` e faz login.
+1. O organizador pede o código em `POST /auth/cadastro/codigo`, se cadastra com ele e `"tipo": "organizador"`, um admin aprova o pedido e ele faz login.
 2. Cria um evento, cria os tipos de ingresso e publica com `PATCH /eventos/{id}`.
 3. O cliente se cadastra, faz login e compra em `POST /pedidos`:
 
@@ -229,12 +336,14 @@ A primeira leitura libera a entrada. Leituras seguintes do mesmo código retorna
 
 O projeto usa três serviços na mesma região (Oregon), o que permite usar a URL **interna** do banco.
 
-1. **PostgreSQL:** crie o banco e rode o `database/schema.sql` nele.
+1. **PostgreSQL:** crie o banco. As tabelas são criadas pelo Alembic no deploy do backend (veja o Start Command).
 2. **Web Service (backend):**
    - Root Directory: `backend`
    - Build Command: `pip install -r requirements.txt`
-   - Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - Variáveis: `DATABASE_URL` (Internal Database URL), `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `CORS_ORIGINS` (incluindo a URL do frontend) e `PYTHON_VERSION`
+   - Start Command: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`
+     (o `alembic upgrade head` aplica migrações novas a cada deploy; o `--proxy-headers` faz o limite de login enxergar o IP real do visitante, e não o do proxy do Render)
+   - Variáveis: `DATABASE_URL` (Internal Database URL), `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `CORS_ORIGINS` (incluindo a URL do frontend), `FRONTEND_URL` e `PYTHON_VERSION`
+   - Banco que já existia antes do Alembic: rode `alembic stamp 0001_inicial` uma vez apontando para ele **antes** do primeiro deploy com o Start Command novo.
 3. **Static Site (frontend):**
    - Root Directory: `frontend`
    - Build Command: vazio
@@ -246,6 +355,7 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 ## ⚠️ Limitações conhecidas
 
 - O pagamento é **simulado**; não há integração com gateway de pagamento.
+- Sem SMTP configurado, os códigos de cadastro e os links de "esqueci minha senha" aparecem no terminal (e, no Render, nos **logs** do serviço). Em produção, **configure o SMTP**: sem ele ninguém recebe o código e não consegue se cadastrar, e quem vê os logs consegue redefinir senhas.
 - O relatório calcula a receita com o **preço atual** de cada tipo de ingresso. Se o preço mudar depois das vendas, o valor do relatório muda junto.
 - No plano gratuito do Render, o backend "dorme" após inatividade e o banco PostgreSQL expira após cerca de 30 dias. Faça backup se os dados forem importantes.
 
@@ -254,10 +364,9 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 ## 🗺️ Ideias para o futuro
 
 - Integração com gateway de pagamento real
-- Leitura de QR Code pela câmera na tela de validação
-- Envio do ingresso por e-mail
-- Testes automatizados
-- Migrações de banco com Alembic
+- Envio do ingresso por e-mail depois da compra
+- Guardar o preço pago em cada ingresso (relatório fiel mesmo se o preço mudar)
+- Edição de evento e de tipos de ingresso pelo painel
 
 ---
 
