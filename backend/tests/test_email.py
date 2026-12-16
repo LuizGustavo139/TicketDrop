@@ -1,5 +1,9 @@
 """Módulo de envio de e-mail: modo terminal e SMTP (com um servidor falso)."""
+import io
+import json
 import smtplib
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -43,6 +47,11 @@ class SMTPFalso:
 
     def send_message(self, mensagem):
         self.mensagens.append(mensagem)
+
+
+@pytest.fixture(autouse=True)
+def sem_brevo(monkeypatch):
+    monkeypatch.setattr(settings, "brevo_api_key", "")
 
 
 @pytest.fixture
@@ -128,3 +137,64 @@ def test_email_de_redefinicao_tem_o_link(com_smtp, monkeypatch):
     assert link in mensagem.get_body("plain").get_content()
     html = mensagem.get_body("html").get_content()
     assert link in html and "Ana &lt;b&gt;" in html  # nome escapado no HTML
+
+
+# ------------------------------------------------------------------ Brevo
+class RespostaFalsa:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return b'{"messageId": "abc"}'
+
+
+@pytest.fixture
+def com_brevo(monkeypatch):
+    """Brevo configurado; guarda os pedidos HTTP em vez de enviá-los."""
+    pedidos = []
+    monkeypatch.setattr(settings, "brevo_api_key", "chave-brevo")
+    monkeypatch.setattr(settings, "smtp_host", "smtp.exemplo.com")  # Brevo tem prioridade
+    monkeypatch.setattr(settings, "smtp_remetente", "Ingressos <robo@exemplo.com>")
+
+    def urlopen_falso(pedido, timeout=None):
+        pedidos.append(pedido)
+        return RespostaFalsa()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen_falso)
+    monkeypatch.setattr(smtplib, "SMTP", lambda *a, **k: pytest.fail("não deveria usar SMTP"))
+    return pedidos
+
+
+def test_brevo_tem_prioridade_e_monta_o_pedido(com_brevo):
+    correio.enviar_email("ana@teste.com", "Olá", "texto", html="<p>html</p>")
+    pedido = com_brevo[0]
+    assert pedido.full_url == correio.URL_BREVO and pedido.get_method() == "POST"
+    assert pedido.get_header("Api-key") == "chave-brevo"
+    corpo = json.loads(pedido.data)
+    assert corpo["sender"] == {"name": "Ingressos", "email": "robo@exemplo.com"}
+    assert corpo["to"] == [{"email": "ana@teste.com"}]
+    assert corpo["subject"] == "Olá" and corpo["textContent"] == "texto" and corpo["htmlContent"] == "<p>html</p>"
+    assert correio.envio_configurado()
+
+
+def test_brevo_recusou_vira_falha_envio(com_brevo, monkeypatch, capsys):
+    def recusar(pedido, timeout=None):
+        raise urllib.error.HTTPError(correio.URL_BREVO, 401, "Unauthorized", {}, io.BytesIO(b'{"message":"Key not found"}'))
+
+    monkeypatch.setattr(urllib.request, "urlopen", recusar)
+    with pytest.raises(correio.FalhaEnvio):
+        correio.enviar_email("ana@teste.com", "Olá", "texto")
+    saida = capsys.readouterr().out
+    assert "401" in saida and "BREVO_API_KEY" in saida
+
+
+def test_brevo_sem_rede_vira_falha_envio(com_brevo, monkeypatch):
+    def sem_rede(pedido, timeout=None):
+        raise urllib.error.URLError(OSError(101, "Network is unreachable"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", sem_rede)
+    with pytest.raises(correio.FalhaEnvio):
+        correio.enviar_email("ana@teste.com", "Olá", "texto")

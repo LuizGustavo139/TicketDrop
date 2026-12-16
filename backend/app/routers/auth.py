@@ -159,7 +159,7 @@ def pedir_codigo(dados: PedirCodigo, db: Session = Depends(get_db)):
         mensagem=f"Enviamos um código de 6 dígitos para {email}.",
         expira_em_minutos=int(VALIDADE_CODIGO.total_seconds() // 60),
         reenviar_em_segundos=int(INTERVALO_REENVIO.total_seconds()),
-        enviado_por="email" if correio.smtp_configurado() else "terminal",
+        enviado_por="email" if correio.envio_configurado() else "terminal",
     )
 
 

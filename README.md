@@ -228,13 +228,21 @@ SMTP_SENHA=a-senha-de-app-de-16-letras
 SMTP_REMETENTE=Ingressos <seu.email@gmail.com>
 ```
 
-Outros provedores (Brevo, Outlook, Mailtrap etc.) funcionam igual: troque host, porta (587 com STARTTLS ou 465 com SSL), usuário e senha. O link de "esqueci minha senha" começa pelo `FRONTEND_URL`.
+Outros provedores SMTP (Outlook, Mailtrap etc.) funcionam igual: troque host, porta (587 com STARTTLS ou 465 com SSL), usuário e senha. O link de "esqueci minha senha" começa pelo `FRONTEND_URL`.
+
+> ⚠️ **No Render gratuito o SMTP não funciona**: o plano bloqueia as portas de e-mail (o log mostra `[Errno 101] Network is unreachable`). Lá, use a **API do Brevo**, que envia por HTTPS:
+>
+> 1. Crie uma conta gratuita em https://www.brevo.com (300 e-mails por dia).
+> 2. Em **Senders, Domains & Dedicated IPs → Senders**, cadastre o e-mail do `SMTP_REMETENTE` e confirme pelo link que chega nele.
+> 3. Em **SMTP & API → API Keys**, gere uma chave e coloque em `BREVO_API_KEY` (no Render, em *Environment*).
+>
+> Com `BREVO_API_KEY` preenchida, o Brevo tem prioridade sobre o SMTP. Ordem usada: Brevo → SMTP → terminal.
 
 ---
 
 ## 🧪 Testes automatizados
 
-São 76 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (com um servidor SMTP falso), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) e validação do QR. Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 81 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) e validação do QR. Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -263,7 +271,8 @@ Os testes também aplicam as migrações do Alembic do zero, então servem para 
 | `SMTP_HOST` | Servidor de e-mail. Vazio = e-mails no terminal | `smtp.gmail.com` |
 | `SMTP_PORTA` | 587 (STARTTLS) ou 465 (SSL) | `587` |
 | `SMTP_USUARIO` / `SMTP_SENHA` | Login no servidor de e-mail (no Gmail, use uma senha de app) | |
-| `SMTP_REMETENTE` | Quem aparece como remetente | `Ingressos <seu.email@gmail.com>` |
+| `SMTP_REMETENTE` | Quem aparece como remetente (também usado pelo Brevo) | `Ingressos <seu.email@gmail.com>` |
+| `BREVO_API_KEY` | Chave da API do Brevo; tem prioridade sobre o SMTP (necessária no Render gratuito) | |
 
 Para gerar uma `SECRET_KEY`:
 

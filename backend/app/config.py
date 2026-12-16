@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     smtp_usuario: str = ""
     smtp_senha: str = ""
     smtp_remetente: str = ""       # ex.: "Ingressos <seu.email@gmail.com>"; vazio usa o SMTP_USUARIO
+    # API do Brevo (HTTPS). Se preenchida, tem prioridade sobre o SMTP. Necessária no
+    # plano gratuito do Render, que bloqueia SMTP. O remetente vem do SMTP_REMETENTE.
+    brevo_api_key: str = ""
 
     # Lê as variáveis do arquivo .env (rode o servidor de dentro da pasta backend/).
     # Na hospedagem não existe .env: os valores vêm das variáveis de ambiente.

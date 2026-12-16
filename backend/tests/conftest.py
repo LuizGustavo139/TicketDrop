@@ -58,6 +58,9 @@ def _validar_e_aplicar(valores: dict) -> None:
     os.environ["SECRET_KEY"] = valores.get("SECRET_KEY", "chave-so-para-testes-" + "x" * 32)
     os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "60"
     os.environ["FRONTEND_URL"] = "http://teste.local"
+    # Os testes nunca enviam e-mail de verdade, mesmo que o .env tenha SMTP/Brevo
+    os.environ["SMTP_HOST"] = ""
+    os.environ["BREVO_API_KEY"] = ""
 
 
 # Precisa rodar ANTES de importar qualquer coisa de app/

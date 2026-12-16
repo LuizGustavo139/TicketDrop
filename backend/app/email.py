@@ -1,28 +1,81 @@
-"""Envio de e-mails.
+"""Envio de e-mails. Usa a primeira opção configurada:
 
-Com SMTP configurado no .env (SMTP_HOST etc.), envia de verdade.
-Sem SMTP, o e-mail é mostrado no terminal do backend: bom para testar localmente.
+1. BREVO_API_KEY: API do Brevo, por HTTPS. Funciona no plano gratuito do Render,
+   que bloqueia as portas de SMTP (25, 465 e 587).
+2. SMTP_HOST: servidor SMTP (ex.: Gmail com senha de app). Bom no computador local.
+3. Nenhuma: o e-mail é mostrado no terminal do backend (para testes).
 """
+import json
 import smtplib
 import ssl
+import urllib.error
+import urllib.request
 from email.message import EmailMessage
+from email.utils import parseaddr
 
 from app.config import settings
 
+URL_BREVO = "https://api.brevo.com/v3/smtp/email"
+
 
 class FalhaEnvio(Exception):
-    """O servidor SMTP recusou ou não respondeu."""
+    """O serviço de e-mail recusou ou não respondeu."""
 
 
-def smtp_configurado() -> bool:
-    return bool(settings.smtp_host)
+def envio_configurado() -> bool:
+    """Há algum jeito de enviar de verdade? (senão, vai para o terminal)"""
+    return bool(settings.brevo_api_key or settings.smtp_host)
 
 
 def enviar_email(para: str, assunto: str, texto: str, html: str | None = None) -> None:
-    if not smtp_configurado():
+    if settings.brevo_api_key:
+        _enviar_brevo(para, assunto, texto, html)
+    elif settings.smtp_host:
+        _enviar_smtp(para, assunto, texto, html)
+    else:
         print(f"\n[e-mail para {para}] {assunto}\n{texto}\n", flush=True)
-        return
 
+
+def _remetente() -> tuple[str, str]:
+    """(nome, e-mail) a partir de SMTP_REMETENTE, ex.: "Ingressos <eu@gmail.com>"."""
+    nome, endereco = parseaddr(settings.smtp_remetente or settings.smtp_usuario)
+    return nome or "Ingressos", endereco
+
+
+def _enviar_brevo(para: str, assunto: str, texto: str, html: str | None) -> None:
+    nome, endereco = _remetente()
+    corpo = {
+        "sender": {"name": nome, "email": endereco},
+        "to": [{"email": para}],
+        "subject": assunto,
+        "textContent": texto,
+    }
+    if html:
+        corpo["htmlContent"] = html
+    pedido = urllib.request.Request(
+        URL_BREVO,
+        data=json.dumps(corpo).encode("utf-8"),
+        method="POST",
+        headers={"api-key": settings.brevo_api_key, "Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(pedido, timeout=15) as resposta:
+            resposta.read()
+    except urllib.error.HTTPError as erro:
+        detalhe = erro.read().decode("utf-8", errors="replace")[:300]
+        dica = ""
+        if erro.code == 401:
+            dica = " Confira a BREVO_API_KEY."
+        elif "sender" in detalhe.lower():
+            dica = f" Cadastre e confirme o remetente {endereco} no Brevo (Senders, Domains & Dedicated IPs)."
+        print(f"[e-mail] Falha ao enviar para {para} pelo Brevo ({erro.code}): {detalhe}{dica}", flush=True)
+        raise FalhaEnvio(detalhe) from erro
+    except (urllib.error.URLError, OSError) as erro:
+        print(f"[e-mail] Falha ao enviar para {para} pelo Brevo: {erro}", flush=True)
+        raise FalhaEnvio(str(erro)) from erro
+
+
+def _enviar_smtp(para: str, assunto: str, texto: str, html: str | None) -> None:
     mensagem = EmailMessage()
     mensagem["From"] = settings.smtp_remetente or settings.smtp_usuario
     mensagem["To"] = para
