@@ -14,6 +14,24 @@ class UsuarioCadastro(BaseModel):
     # bcrypt só aceita até 72 bytes, por isso o limite
     senha: str = Field(min_length=8, max_length=64, description="De 8 a 64 caracteres", examples=["minhasenha123"])
     tipo: Literal["cliente", "organizador"] = Field(default="cliente", description="Perfil da conta")
+    codigo: str = Field(
+        pattern=r"^\d{6}$",
+        description="Código de 6 dígitos enviado para o e-mail por `POST /auth/cadastro/codigo`",
+        examples=["123456"],
+    )
+
+
+class PedirCodigo(BaseModel):
+    email: EmailStr = Field(examples=["mary@email.com"])
+
+
+class CodigoEnviado(BaseModel):
+    mensagem: str
+    expira_em_minutos: int
+    reenviar_em_segundos: int
+    enviado_por: Literal["email", "terminal"] = Field(
+        description="`terminal` quando o backend está sem SMTP (ambiente de testes)"
+    )
 
 
 class UsuarioLogin(BaseModel):
@@ -29,6 +47,27 @@ class UsuarioResposta(BaseModel):
     nome: str
     email: EmailStr
     tipo: str
+    organizador_status: str | None = Field(
+        default=None,
+        description="Pedido para ser organizador: `pendente`, `aprovado` ou `recusado`. Nulo para quem não pediu.",
+    )
+
+
+class UsuarioAdmin(UsuarioResposta):
+    criado_em: datetime
+
+
+class EsqueciSenha(BaseModel):
+    email: EmailStr = Field(examples=["mary@email.com"])
+
+
+class RedefinirSenha(BaseModel):
+    token: str = Field(min_length=20, max_length=200, description="Token recebido no link")
+    nova_senha: str = Field(min_length=8, max_length=64, description="De 8 a 64 caracteres")
+
+
+class Mensagem(BaseModel):
+    mensagem: str
 
 
 class Token(BaseModel):

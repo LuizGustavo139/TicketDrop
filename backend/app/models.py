@@ -1,13 +1,13 @@
-"""Modelos que espelham as tabelas já criadas pelo database/schema.sql.
+"""Modelos que espelham as tabelas do banco.
 
-As tabelas são criadas pelo script SQL (e não pelo SQLAlchemy), então
+As tabelas são criadas pelas migrações do Alembic (pasta migrations/), então
 NÃO usamos Base.metadata.create_all() aqui.
 """
 import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, Uuid, func
+from sqlalchemy import CHAR, DateTime, ForeignKey, Numeric, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -20,7 +20,11 @@ class Usuario(Base):
     nome: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(150), unique=True)
     senha_hash: Mapped[str] = mapped_column(String(255))
-    tipo: Mapped[str] = mapped_column(String(20), server_default="cliente")
+    tipo: Mapped[str] = mapped_column(String(20), server_default="cliente")  # cliente, organizador ou admin
+    # Quem pede para ser organizador fica 'pendente' (e usa como cliente) até um admin aprovar
+    organizador_status: Mapped[str | None] = mapped_column(String(20))
+    # Tokens de login emitidos antes desta data deixam de valer (ex.: depois de trocar a senha)
+    senha_alterada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -95,3 +99,38 @@ class Ingresso(Base):
 
     pedido: Mapped["Pedido"] = relationship(back_populates="ingressos")
     tipo_ingresso: Mapped["TipoIngresso"] = relationship()
+
+
+class FalhaLogin(Base):
+    """Cada tentativa de login errada. Usada para bloquear ataques de força bruta."""
+    __tablename__ = "falhas_login"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(150))
+    ip: Mapped[str | None] = mapped_column(String(45))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RedefinicaoSenha(Base):
+    """Link de "esqueci minha senha". Guardamos só o hash do token, nunca o token."""
+    __tablename__ = "redefinicoes_senha"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(CHAR(64), unique=True)
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class VerificacaoEmail(Base):
+    """Código enviado para confirmar o e-mail antes de criar a conta. Guarda só o hash."""
+    __tablename__ = "verificacoes_email"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(150))
+    codigo_hash: Mapped[str] = mapped_column(CHAR(64))
+    tentativas: Mapped[int] = mapped_column(server_default="0")
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))

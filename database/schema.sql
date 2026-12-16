@@ -1,23 +1,38 @@
 -- =====================================================
 -- Sistema de Ingressos - Banco de dados (PostgreSQL)
--- Salvar em: database/schema.sql
 --
--- Antes de rodar: crie o banco "sistema_ingresso" no pgAdmin
--- (Databases > Create > Database) e abra o Query Tool nele.
+-- ATENÇÃO: quem cria e atualiza as tabelas agora é o Alembic
+-- (backend/migrations). Para um banco novo, rode, de dentro de backend/:
+--     alembic upgrade head
+--
+-- Este arquivo é só uma REFERÊNCIA de como o banco fica depois de todas
+-- as migrações. Se mesmo assim criar o banco por ele, avise o Alembic
+-- de que está tudo aplicado:
+--     alembic stamp head
 -- =====================================================
 
 -- -----------------------------------------------------
--- Usuários (clientes e organizadores)
+-- Usuários (clientes, organizadores e administradores)
 -- -----------------------------------------------------
 CREATE TABLE usuarios (
-  id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  nome        VARCHAR(100) NOT NULL,
-  email       VARCHAR(150) NOT NULL UNIQUE,
-  senha_hash  VARCHAR(255) NOT NULL,            -- nunca guardar a senha pura
-  tipo        VARCHAR(20)  NOT NULL DEFAULT 'cliente'
-              CHECK (tipo IN ('cliente', 'organizador')),
-  criado_em   TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+  id                  INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  nome                VARCHAR(100) NOT NULL,
+  email               VARCHAR(150) NOT NULL UNIQUE,
+  senha_hash          VARCHAR(255) NOT NULL,            -- nunca guardar a senha pura
+  tipo                VARCHAR(20)  NOT NULL DEFAULT 'cliente'
+                      CONSTRAINT usuarios_tipo_check
+                      CHECK (tipo IN ('cliente', 'organizador', 'admin')),
+  criado_em           TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- Pedido para ser organizador: fica 'pendente' até um admin aprovar
+  organizador_status  VARCHAR(20)
+                      CONSTRAINT usuarios_organizador_status_check
+                      CHECK (organizador_status IN ('pendente', 'aprovado', 'recusado')),
+  -- Tokens de login emitidos antes disso deixam de valer
+  senha_alterada_em   TIMESTAMPTZ
 );
+
+CREATE INDEX idx_usuarios_organizador_status ON usuarios (organizador_status)
+  WHERE organizador_status IS NOT NULL;
 
 -- -----------------------------------------------------
 -- Eventos (criados por organizadores)
@@ -82,30 +97,45 @@ CREATE TABLE ingressos (
 
 CREATE INDEX idx_ingressos_pedido ON ingressos (pedido_id);
 
--- =====================================================
--- EXEMPLO: compra segura (para usar depois no back-end)
--- Trava a linha do lote para dois clientes não comprarem
--- o último ingresso ao mesmo tempo.
--- =====================================================
---
--- BEGIN;
---
--- SELECT quantidade_total - quantidade_vendida AS disponiveis
---   FROM tipos_ingresso
---  WHERE id = 1
---    FOR UPDATE;
---
--- -- se disponiveis >= quantidade pedida:
--- UPDATE tipos_ingresso
---    SET quantidade_vendida = quantidade_vendida + 2
---  WHERE id = 1;
---
--- WITH novo_pedido AS (
---   INSERT INTO pedidos (usuario_id, valor_total, status)
---   VALUES (1, 200.00, 'pago')
---   RETURNING id
--- )
--- INSERT INTO ingressos (pedido_id, tipo_ingresso_id)
--- SELECT id, 1 FROM novo_pedido, generate_series(1, 2);
---
--- COMMIT;   -- ou ROLLBACK em caso de erro
+-- -----------------------------------------------------
+-- Tentativas de login erradas (contra força bruta)
+-- -----------------------------------------------------
+CREATE TABLE falhas_login (
+  id         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email      VARCHAR(150) NOT NULL,
+  ip         VARCHAR(45),
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_falhas_login_email ON falhas_login (email, criado_em);
+CREATE INDEX idx_falhas_login_ip    ON falhas_login (ip, criado_em);
+
+-- -----------------------------------------------------
+-- Links de "esqueci minha senha" (só o hash do token)
+-- -----------------------------------------------------
+CREATE TABLE redefinicoes_senha (
+  id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  usuario_id  INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  token_hash  CHAR(64) NOT NULL UNIQUE,
+  expira_em   TIMESTAMPTZ NOT NULL,
+  usado_em    TIMESTAMPTZ,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_redefinicoes_usuario ON redefinicoes_senha (usuario_id, criado_em);
+
+-- -----------------------------------------------------
+-- Códigos de verificação do e-mail (cadastro)
+-- A conta só é criada com o código certo. Só o hash fica guardado.
+-- -----------------------------------------------------
+CREATE TABLE verificacoes_email (
+  id           INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email        VARCHAR(150) NOT NULL,
+  codigo_hash  CHAR(64) NOT NULL,
+  tentativas   INT NOT NULL DEFAULT 0,
+  expira_em    TIMESTAMPTZ NOT NULL,
+  usado_em     TIMESTAMPTZ,
+  criado_em    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_verificacoes_email ON verificacoes_email (email, criado_em);

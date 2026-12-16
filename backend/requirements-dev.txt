@@ -1,0 +1,4 @@
+# Dependências para desenvolvimento e testes
+-r requirements.txt
+pytest
+httpx2

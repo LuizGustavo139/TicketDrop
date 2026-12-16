@@ -1,24 +1,210 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+import html
+import math
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import email as correio
+from app.config import settings
 from app.database import get_db
 from app.deps import get_usuario_atual
-from app.models import Usuario
-from app.schemas import Token, UsuarioCadastro, UsuarioLogin, UsuarioResposta
-from app.security import criar_token, gerar_hash, verificar_senha
+from app.models import FalhaLogin, RedefinicaoSenha, Usuario, VerificacaoEmail
+from app.schemas import (
+    CodigoEnviado,
+    EsqueciSenha,
+    Mensagem,
+    PedirCodigo,
+    RedefinirSenha,
+    Token,
+    UsuarioCadastro,
+    UsuarioLogin,
+    UsuarioResposta,
+)
+from app.security import (
+    codigos_iguais,
+    criar_token,
+    gerar_codigo_verificacao,
+    gerar_hash,
+    gerar_token_redefinicao,
+    hash_codigo,
+    hash_token,
+    verificar_senha,
+)
+from app.utils import com_fuso
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
+# Limite de tentativas de login erradas (contra ataques de força bruta)
+JANELA_LOGIN = timedelta(minutes=15)
+MAX_FALHAS_POR_EMAIL = 5
+MAX_FALHAS_POR_IP = 20
 
+# "Esqueci minha senha"
+VALIDADE_LINK = timedelta(minutes=30)
+MAX_LINKS_POR_HORA = 3
+
+# Código de verificação do e-mail no cadastro
+VALIDADE_CODIGO = timedelta(minutes=10)
+INTERVALO_REENVIO = timedelta(seconds=60)
+MAX_CODIGOS_POR_HORA = 5
+MAX_TENTATIVAS_CODIGO = 5
+
+MSG_ESQUECI = "Se esse e-mail estiver cadastrado, enviamos um link para criar uma nova senha."
+
+
+def _agora() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+# ------------------------------------------------- código de verificação
+def enviar_codigo_verificacao(email: str, codigo: str) -> None:
+    minutos = int(VALIDADE_CODIGO.total_seconds() // 60)
+    correio.enviar_email(
+        para=email,
+        assunto=f"Seu código de verificação: {codigo}",
+        texto=(
+            "Olá!\n\nUse este código para confirmar seu e-mail e criar sua conta no Ingressos:\n\n"
+            f"    {codigo}\n\nEle vale por {minutos} minutos. "
+            "Se não foi você que pediu, é só ignorar este e-mail."
+        ),
+        html=correio.html_simples(
+            "Confirme seu e-mail",
+            ["Use este código para criar sua conta no Ingressos:"],
+            correio.bloco_codigo(codigo),
+            [f"Ele vale por {minutos} minutos. Se não foi você que pediu, é só ignorar este e-mail."],
+        ),
+    )
+
+
+@router.post(
+    "/cadastro/codigo",
+    response_model=CodigoEnviado,
+    status_code=202,
+    summary="Enviar código de verificação do e-mail",
+    description=(
+        "Primeiro passo do cadastro: envia um código de 6 dígitos para o e-mail. "
+        f"Ele vale {int(VALIDADE_CODIGO.total_seconds() // 60)} minutos; pedir outro invalida o anterior. "
+        f"É preciso esperar {int(INTERVALO_REENVIO.total_seconds())} segundos entre um pedido e outro "
+        f"(no máximo {MAX_CODIGOS_POR_HORA} por hora)."
+    ),
+    responses={
+        409: {"description": "E-mail já cadastrado"},
+        429: {"description": "Pediu códigos demais: aguarde"},
+        502: {"description": "Não foi possível enviar o e-mail"},
+    },
+)
+def pedir_codigo(dados: PedirCodigo, db: Session = Depends(get_db)):
+    email = dados.email.lower()
+    if db.scalar(select(Usuario.id).where(Usuario.email == email)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "E-mail já cadastrado. Entre ou use \"Esqueci minha senha\".")
+
+    agora = _agora()
+    ultimo = db.scalar(
+        select(func.max(VerificacaoEmail.criado_em)).where(VerificacaoEmail.email == email)
+    )
+    if ultimo is not None:
+        espera = (com_fuso(ultimo) + INTERVALO_REENVIO - agora).total_seconds()
+        if espera > 0:
+            segundos = math.ceil(espera)
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                f"Aguarde {segundos} segundo(s) para pedir outro código.",
+                headers={"Retry-After": str(segundos)},
+            )
+    na_ultima_hora = db.scalar(
+        select(func.count()).where(
+            VerificacaoEmail.email == email, VerificacaoEmail.criado_em > agora - timedelta(hours=1)
+        )
+    )
+    if na_ultima_hora >= MAX_CODIGOS_POR_HORA:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Muitos códigos pedidos para este e-mail. Tente de novo mais tarde.",
+            headers={"Retry-After": "3600"},
+        )
+
+    codigo = gerar_codigo_verificacao()
+    try:
+        enviar_codigo_verificacao(email, codigo)
+    except correio.FalhaEnvio:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "Não conseguimos enviar o e-mail agora. Confira o endereço ou tente de novo em instantes.",
+        )
+
+    # Só o código mais novo vale: invalida os anteriores ainda não usados
+    db.execute(
+        update(VerificacaoEmail)
+        .where(VerificacaoEmail.email == email, VerificacaoEmail.usado_em.is_(None))
+        .values(usado_em=agora)
+    )
+    db.add(
+        VerificacaoEmail(
+            email=email,
+            codigo_hash=hash_codigo(email, codigo),
+            expira_em=agora + VALIDADE_CODIGO,
+            criado_em=agora,
+        )
+    )
+    db.execute(delete(VerificacaoEmail).where(VerificacaoEmail.criado_em < agora - timedelta(days=1)))
+    db.commit()
+    return CodigoEnviado(
+        mensagem=f"Enviamos um código de 6 dígitos para {email}.",
+        expira_em_minutos=int(VALIDADE_CODIGO.total_seconds() // 60),
+        reenviar_em_segundos=int(INTERVALO_REENVIO.total_seconds()),
+        enviado_por="email" if correio.smtp_configurado() else "terminal",
+    )
+
+
+def _conferir_codigo(db: Session, email: str, codigo: str) -> VerificacaoEmail:
+    """Confere o código do e-mail. Errou? Conta a tentativa e responde 400."""
+    verificacao = db.scalar(
+        select(VerificacaoEmail)
+        .where(VerificacaoEmail.email == email, VerificacaoEmail.usado_em.is_(None))
+        .order_by(VerificacaoEmail.criado_em.desc())
+        .limit(1)
+        .with_for_update()  # o mesmo código enviado duas vezes ao mesmo tempo: só um passa
+    )
+    if verificacao is None or com_fuso(verificacao.expira_em) <= _agora():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Código expirado ou não solicitado. Peça um novo código.")
+    if verificacao.tentativas >= MAX_TENTATIVAS_CODIGO:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Muitas tentativas erradas. Peça um novo código.")
+    if not codigos_iguais(verificacao.codigo_hash, hash_codigo(email, codigo)):
+        verificacao.tentativas += 1
+        db.commit()
+        restam = MAX_TENTATIVAS_CODIGO - verificacao.tentativas
+        if restam <= 0:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Código incorreto. Peça um novo código.")
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"Código incorreto. Você ainda tem {restam} tentativa(s)."
+        )
+    return verificacao
+
+
+# ----------------------------------------------------------------- cadastro
 @router.post(
     "/cadastro",
     response_model=UsuarioResposta,
     status_code=201,
     summary="Cadastrar usuário",
-    description="Cria uma conta. O `tipo` pode ser `cliente` (padrão) ou `organizador`. A senha é guardada com hash e nunca é devolvida.",
-    responses={409: {"description": "E-mail já cadastrado"}},
+    description=(
+        "Segundo passo do cadastro: cria a conta se o `codigo` enviado para o e-mail "
+        "(veja `POST /auth/cadastro/codigo`) estiver certo. "
+        "O `tipo` pode ser `cliente` (padrão) ou `organizador`. "
+        "Quem pede `organizador` entra como cliente com `organizador_status: pendente` "
+        "até um administrador aprovar. A senha é guardada com hash e nunca é devolvida."
+    ),
+    responses={
+        400: {"description": "Código incorreto, expirado ou não solicitado"},
+        409: {"description": "E-mail já cadastrado"},
+    },
 )
 def cadastrar(dados: UsuarioCadastro, db: Session = Depends(get_db)):
     email = dados.email.lower()
@@ -26,11 +212,16 @@ def cadastrar(dados: UsuarioCadastro, db: Session = Depends(get_db)):
     if db.scalar(select(Usuario).where(Usuario.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "E-mail já cadastrado")
 
+    verificacao = _conferir_codigo(db, email, dados.codigo)
+    verificacao.usado_em = _agora()  # gravado junto com a conta, na mesma transação
+
+    quer_organizar = dados.tipo == "organizador"
     usuario = Usuario(
         nome=dados.nome.strip(),
         email=email,
         senha_hash=gerar_hash(dados.senha),
-        tipo=dados.tipo,
+        tipo="cliente",
+        organizador_status="pendente" if quer_organizar else None,
     )
     db.add(usuario)
     try:
@@ -43,22 +234,64 @@ def cadastrar(dados: UsuarioCadastro, db: Session = Depends(get_db)):
     return usuario
 
 
+# -------------------------------------------------------------------- login
+def _checar_bloqueio(db: Session, email: str, ip: str | None) -> None:
+    """Muitas tentativas erradas recentes (pelo e-mail ou pelo IP)? Responde 429."""
+    agora = _agora()
+    desde = agora - JANELA_LOGIN
+    limites = [(FalhaLogin.email, email, MAX_FALHAS_POR_EMAIL)]
+    if ip:
+        limites.append((FalhaLogin.ip, ip, MAX_FALHAS_POR_IP))
+
+    for coluna, valor, maximo in limites:
+        qtd, primeira = db.execute(
+            select(func.count(), func.min(FalhaLogin.criado_em)).where(
+                coluna == valor, FalhaLogin.criado_em > desde
+            )
+        ).one()
+        if qtd >= maximo:
+            espera = (com_fuso(primeira) + JANELA_LOGIN - agora).total_seconds()
+            minutos = max(1, math.ceil(espera / 60))
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                f"Muitas tentativas de login. Tente de novo em {minutos} minuto(s).",
+                headers={"Retry-After": str(max(1, math.ceil(espera)))},
+            )
+
+
 @router.post(
     "/login",
     response_model=Token,
     summary="Fazer login",
-    description="Devolve o `access_token` (JWT). Use-o no botão **Authorize** ou no cabeçalho `Authorization: Bearer <token>`.",
-    responses={401: {"description": "E-mail ou senha incorretos"}},
+    description=(
+        "Devolve o `access_token` (JWT). Use-o no botão **Authorize** ou no cabeçalho "
+        "`Authorization: Bearer <token>`. Depois de "
+        f"{MAX_FALHAS_POR_EMAIL} senhas erradas para o mesmo e-mail (ou {MAX_FALHAS_POR_IP} "
+        f"vindas do mesmo IP) em {int(JANELA_LOGIN.total_seconds() // 60)} minutos, "
+        "o login fica bloqueado por um tempo."
+    ),
+    responses={
+        401: {"description": "E-mail ou senha incorretos"},
+        429: {"description": "Muitas tentativas erradas: aguarde e tente de novo"},
+    },
 )
-def login(dados: UsuarioLogin, db: Session = Depends(get_db)):
-    usuario = db.scalar(select(Usuario).where(Usuario.email == dados.email.lower()))
+def login(dados: UsuarioLogin, request: Request, db: Session = Depends(get_db)):
+    email = dados.email.lower()
+    ip = _ip(request)
+    _checar_bloqueio(db, email, ip)
 
-    # Mesma mensagem nos dois casos, para não revelar quais e-mails existem
-    if usuario is None or not verificar_senha(dados.senha, usuario.senha_hash):
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos"
-        )
+    usuario = db.scalar(select(Usuario).where(Usuario.email == email))
+    # verificar_senha roda o bcrypt mesmo sem usuário, para o tempo de resposta ser igual
+    if not verificar_senha(dados.senha, usuario.senha_hash if usuario else None):
+        db.add(FalhaLogin(email=email, ip=ip, criado_em=_agora()))
+        db.commit()
+        # Mesma mensagem nos dois casos, para não revelar quais e-mails existem
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos")
 
+    # Acertou: zera as falhas desse e-mail e limpa registros com mais de um dia
+    db.execute(delete(FalhaLogin).where(FalhaLogin.email == email))
+    db.execute(delete(FalhaLogin).where(FalhaLogin.criado_em < _agora() - timedelta(days=1)))
+    db.commit()
     return Token(access_token=criar_token(usuario.id))
 
 
@@ -71,3 +304,111 @@ def login(dados: UsuarioLogin, db: Session = Depends(get_db)):
 )
 def meus_dados(usuario: Usuario = Depends(get_usuario_atual)):
     return usuario
+
+
+# ---------------------------------------------------- esqueci minha senha
+def enviar_link_redefinicao(email: str, nome: str, token: str) -> None:
+    """Manda o link por e-mail (ou mostra no terminal, se não houver SMTP).
+
+    Recebe valores simples (e não o objeto do banco) porque roda depois da
+    resposta, quando a sessão com o banco já foi fechada.
+    """
+    link = f"{settings.frontend_url.rstrip('/')}/redefinir-senha.html?token={token}"
+    minutos = int(VALIDADE_LINK.total_seconds() // 60)
+    try:
+        correio.enviar_email(
+            para=email,
+            assunto="Redefinição de senha",
+            texto=(
+                f"Olá, {nome}!\n\nPara criar uma nova senha, abra o link abaixo "
+                f"(vale {minutos} minutos e funciona uma vez):\n\n{link}\n\n"
+                "Se não foi você que pediu, ignore este e-mail: sua senha continua a mesma."
+            ),
+            html=correio.html_simples(
+                "Redefinição de senha",
+                [f"Olá, {html.escape(nome)}! Clique no botão para criar uma nova senha."],
+                correio.bloco_botao(html.escape(link), "Criar nova senha"),
+                [f"O link vale {minutos} minutos e funciona uma vez. Se não foi você que pediu, "
+                 "ignore este e-mail: sua senha continua a mesma."],
+            ),
+        )
+    except correio.FalhaEnvio:
+        pass  # já registrado no terminal; a resposta continua a mesma para não revelar nada
+
+
+@router.post(
+    "/esqueci-senha",
+    response_model=Mensagem,
+    status_code=202,
+    summary="Pedir link para redefinir a senha",
+    description=(
+        "Gera um link de uso único que vale "
+        f"{int(VALIDADE_LINK.total_seconds() // 60)} minutos. A resposta é sempre a mesma, "
+        "exista ou não o e-mail, para não revelar quem tem conta. Sem SMTP configurado, "
+        "o link aparece no terminal do backend."
+    ),
+)
+def esqueci_senha(dados: EsqueciSenha, background: BackgroundTasks, db: Session = Depends(get_db)):
+    usuario = db.scalar(select(Usuario).where(Usuario.email == dados.email.lower()))
+    if usuario is not None:
+        agora = _agora()
+        recentes = db.scalar(
+            select(func.count()).where(
+                RedefinicaoSenha.usuario_id == usuario.id,
+                RedefinicaoSenha.criado_em > agora - timedelta(hours=1),
+            )
+        )
+        if recentes < MAX_LINKS_POR_HORA:
+            token, token_hash = gerar_token_redefinicao()
+            db.add(
+                RedefinicaoSenha(
+                    usuario_id=usuario.id,
+                    token_hash=token_hash,
+                    expira_em=agora + VALIDADE_LINK,
+                    criado_em=agora,
+                )
+            )
+            db.commit()
+            # Envia depois de responder: o tempo de resposta não revela se a conta existe
+            background.add_task(enviar_link_redefinicao, usuario.email, usuario.nome, token)
+    return Mensagem(mensagem=MSG_ESQUECI)
+
+
+@router.post(
+    "/redefinir-senha",
+    status_code=204,
+    summary="Criar nova senha com o link recebido",
+    description=(
+        "Troca a senha usando o token do link. O link só funciona uma vez, e todos os "
+        "logins abertos com a senha antiga deixam de valer."
+    ),
+    responses={400: {"description": "Link inválido, já usado ou expirado"}},
+)
+def redefinir_senha(dados: RedefinirSenha, db: Session = Depends(get_db)):
+    agora = _agora()
+    try:
+        pedido = db.scalar(
+            select(RedefinicaoSenha)
+            .where(RedefinicaoSenha.token_hash == hash_token(dados.token))
+            .with_for_update()  # o mesmo link usado duas vezes ao mesmo tempo: só um passa
+        )
+        if pedido is None or pedido.usado_em is not None or com_fuso(pedido.expira_em) <= agora:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Link inválido ou expirado. Peça um novo em \"Esqueci minha senha\".",
+            )
+
+        usuario = db.get(Usuario, pedido.usuario_id)
+        usuario.senha_hash = gerar_hash(dados.nova_senha)
+        usuario.senha_alterada_em = agora
+        # Invalida este e qualquer outro link pendente do mesmo usuário
+        db.execute(
+            update(RedefinicaoSenha)
+            .where(RedefinicaoSenha.usuario_id == usuario.id, RedefinicaoSenha.usado_em.is_(None))
+            .values(usado_em=agora)
+        )
+        db.execute(delete(FalhaLogin).where(FalhaLogin.email == usuario.email))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise

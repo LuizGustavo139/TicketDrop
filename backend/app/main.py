@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import auth, eventos, ingressos, pedidos, relatorios
+from app.routers import admin, auth, eventos, ingressos, pedidos, relatorios
 
 DESCRICAO = """
 API para venda e validação de ingressos de eventos.
@@ -10,6 +10,8 @@ API para venda e validação de ingressos de eventos.
 **Perfis**
 * `cliente`: compra ingressos e consulta os seus pedidos e ingressos.
 * `organizador`: cria eventos, define tipos de ingresso, publica, valida a entrada e vê relatórios.
+  Quem se cadastra como organizador fica **pendente** (usando como cliente) até um admin aprovar.
+* `admin`: aprova ou recusa pedidos de organizador. O primeiro é criado com `python -m app.cli criar-admin`.
 
 **Como autenticar**
 1. Cadastre-se em `POST /auth/cadastro`.
@@ -19,6 +21,9 @@ API para venda e validação de ingressos de eventos.
 **Fluxo do organizador:** criar evento (nasce como `rascunho`) → criar tipos de ingresso → publicar com `PATCH /eventos/{id}` enviando `{"status": "publicado"}`.
 
 **Pagamento:** simulado. O pedido já nasce como `pago`.
+
+**Segurança:** o login bloqueia temporariamente depois de várias senhas erradas (resposta `429`),
+e trocar a senha invalida os tokens emitidos antes.
 """
 
 TAGS = [
@@ -27,12 +32,13 @@ TAGS = [
     {"name": "Pedidos", "description": "Compra de ingressos, em transação única e sem venda acima do estoque."},
     {"name": "Ingressos", "description": "Ingressos do usuário e validação do QR Code na entrada."},
     {"name": "Relatórios", "description": "Vendas, receita e entradas dos eventos do organizador."},
+    {"name": "Administração", "description": "Aprovação de organizadores (apenas admin)."},
     {"name": "Geral", "description": "Verificação de saúde da API."},
 ]
 
 app = FastAPI(
     title="Sistema de Ingressos",
-    version="0.4.0",
+    version="0.5.0",
     description=DESCRICAO,
     openapi_tags=TAGS,
 )
@@ -44,6 +50,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Deixa o front ler quanto tempo esperar quando a API responde 429
+    expose_headers=["Retry-After"],
 )
 
 app.include_router(auth.router)
@@ -51,6 +59,7 @@ app.include_router(eventos.router)
 app.include_router(pedidos.router)
 app.include_router(ingressos.router)
 app.include_router(relatorios.router)
+app.include_router(admin.router)
 
 
 @app.get("/saude", tags=["Geral"], summary="Verificar se a API está no ar")

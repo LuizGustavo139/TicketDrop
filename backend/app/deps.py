@@ -18,7 +18,15 @@ def _usuario_do_token(token: str, db: Session) -> Usuario | None:
         usuario_id = int(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
-    return db.get(Usuario, usuario_id)
+    usuario = db.get(Usuario, usuario_id)
+    if usuario is None:
+        return None
+    # Trocou a senha depois que o token foi emitido? O token antigo não vale mais.
+    if usuario.senha_alterada_em is not None:
+        emitido = payload.get("emitido")
+        if not isinstance(emitido, (int, float)) or emitido < usuario.senha_alterada_em.timestamp():
+            return None
+    return usuario
 
 
 def get_usuario_atual(
@@ -51,5 +59,15 @@ def exigir_organizador(usuario: Usuario = Depends(get_usuario_atual)) -> Usuario
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Apenas organizadores podem fazer isso",
+        )
+    return usuario
+
+
+def exigir_admin(usuario: Usuario = Depends(get_usuario_atual)) -> Usuario:
+    """Use nas rotas de administração (ex.: aprovar organizadores)."""
+    if usuario.tipo != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Apenas administradores podem fazer isso",
         )
     return usuario
