@@ -26,7 +26,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 **Organizador**
 - Cadastro sujeito a **aprovação de um administrador** (até lá, a conta funciona como cliente)
 - Criação de eventos (nascem como `rascunho`)
-- Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade
+- Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade, direto no painel (a quantidade não pode ficar abaixo do já vendido)
+- Edição do evento (nome, descrição, local e data) numa janela no painel
 - Publicação, cancelamento e exclusão de eventos
 - Validação de ingressos na entrada
 - Relatórios de vendas, receita, ocupação e entradas (a receita usa o preço pago em cada venda, então não muda se o preço for alterado depois)
@@ -245,7 +246,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 86 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) validação do QR e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 92 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) validação do QR e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -377,7 +378,6 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 
 - Integração com gateway de pagamento real
 - Envio do ingresso por e-mail depois da compra
-- Edição de evento e de tipos de ingresso pelo painel
 
 ---
 

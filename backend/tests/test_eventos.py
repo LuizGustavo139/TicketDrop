@@ -86,3 +86,64 @@ def test_apagar_evento_sem_venda(client, evento_publicado):
     org, evento = evento_publicado()
     assert client.delete(f"/eventos/{evento['id']}", headers=org).status_code == 204
     assert client.get(f"/eventos/{evento['id']}").status_code == 404
+
+
+# ------------------------------------------------------------------ edição
+def test_editar_campos_do_evento(client, novo_usuario):
+    org, _ = novo_usuario("organizador")
+    evento = novo_evento(client, org, descricao="Antiga").json()
+    nova_data = data_futura(60)
+    r = client.patch(f"/eventos/{evento['id']}", headers=org, json={"titulo": "Show Novo", "local": "Teatro", "data_hora": nova_data})
+    assert r.status_code == 200
+    dados = r.json()
+    assert dados["titulo"] == "Show Novo" and dados["local"] == "Teatro" and dados["descricao"] == "Antiga"
+    assert dados["data_hora"].startswith(nova_data[:16])
+
+
+def test_limpar_descricao(client, novo_usuario):
+    org, _ = novo_usuario("organizador")
+    evento = novo_evento(client, org, descricao="Vai sumir").json()
+    r = client.patch(f"/eventos/{evento['id']}", headers=org, json={"descricao": None})
+    assert r.status_code == 200 and r.json()["descricao"] is None
+
+
+def test_editar_nome_de_evento_que_ja_passou(client, novo_usuario):
+    from sqlalchemy import text
+
+    from conftest import engine
+
+    org, _ = novo_usuario("organizador")
+    evento = novo_evento(client, org).json()
+    with engine.begin() as c:
+        c.execute(text("UPDATE eventos SET data_hora = now() - interval '1 day'"))
+    # Só o nome muda: a regra de "data no futuro" não se aplica
+    assert client.patch(f"/eventos/{evento['id']}", headers=org, json={"titulo": "Edição corrigida"}).status_code == 200
+    # Mas mudar para outra data no passado continua proibido
+    ontem = (datetime.now() - timedelta(days=2)).isoformat()
+    assert client.patch(f"/eventos/{evento['id']}", headers=org, json={"data_hora": ontem}).status_code == 422
+
+
+def test_edicao_invalida(client, novo_usuario):
+    org, _ = novo_usuario("organizador")
+    evento = novo_evento(client, org).json()
+    assert client.patch(f"/eventos/{evento['id']}", headers=org, json={"titulo": "ab"}).status_code == 422
+    # Campo obrigatório enviado como null é ignorado (não apaga o título)
+    r = client.patch(f"/eventos/{evento['id']}", headers=org, json={"titulo": None})
+    assert r.status_code == 200 and r.json()["titulo"] == "Show"
+
+
+def test_editar_tipo_de_ingresso(client, evento_publicado):
+    org, evento = evento_publicado(tipos=[("Pista", "50.00", 100)])
+    tipo = evento["tipos_ingresso"][0]["id"]
+    r = client.patch(f"/eventos/{evento['id']}/tipos-ingresso/{tipo}", headers=org, json={"nome": "Pista Premium", "preco": "75.50", "quantidade_total": 150})
+    assert r.status_code == 200
+    dados = r.json()
+    assert dados["nome"] == "Pista Premium" and dados["preco"] == "75.50" and dados["quantidade_total"] == 150 and dados["disponiveis"] == 150
+
+
+def test_tipo_de_outro_evento_nao_e_encontrado(client, evento_publicado):
+    org, evento_a = evento_publicado()
+    _, evento_b = evento_publicado(cabecalho=org)
+    tipo_b = evento_b["tipos_ingresso"][0]["id"]
+    r = client.patch(f"/eventos/{evento_a['id']}/tipos-ingresso/{tipo_b}", headers=org, json={"nome": "X"})
+    assert r.status_code == 404
