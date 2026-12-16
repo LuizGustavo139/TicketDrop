@@ -29,7 +29,7 @@ function desenhar(r) {
     kpi("Arrecadado", brl(e.receita)) +
     kpi("Validados na entrada", e.ingressos_usados, faltam + " ainda não entraram") + "</div>";
 
-  h += '<h2 class="sub">Por tipo de ingresso</h2><div class="rolagem"><table class="tabela"><thead><tr><th>Tipo</th><th class="num">Preço</th><th class="num">Vendidos</th><th>Ocupação</th><th class="num">Validados</th><th class="num">Receita</th></tr></thead><tbody>' +
+  h += '<h2 class="sub">Por tipo de ingresso</h2><div class="rolagem"><table class="tabela"><thead><tr><th>Tipo</th><th class="num">Preço atual</th><th class="num">Vendidos</th><th>Ocupação</th><th class="num">Validados</th><th class="num">Receita</th></tr></thead><tbody>' +
     (r.tipos.length ? r.tipos.map(linhaTipo).join("") : '<tr><td colspan="6" class="vazio">Nenhum tipo de ingresso cadastrado.</td></tr>') + "</tbody></table></div>";
 
   const maxDia = Math.max(1, ...r.vendas_por_dia.map((d) => d.ingressos));
@@ -38,7 +38,7 @@ function desenhar(r) {
     : '<p class="vazio">Ainda não houve vendas.</p>');
 
   h += '<p class="acoes"><button class="btn sec" id="csv" type="button">Baixar CSV</button></p>' +
-    '<p class="meta" style="color:var(--suave)">A receita usa o preço atual de cada tipo de ingresso.</p>';
+    '<p class="meta" style="color:var(--suave)">A receita soma o valor pago em cada venda, mesmo que o preço tenha mudado depois.</p>';
   $("conteudo").innerHTML = h;
   $("csv").onclick = () => baixarCsv(r);
 }
@@ -47,7 +47,7 @@ function desenhar(r) {
 function baixarCsv(r) {
   const num = (v) => Number(v).toFixed(2).replace(".", ",");
   const texto = (c) => (/^[=+\-@]/.test(String(c)) ? "'" + c : String(c)); // evita fórmula no Excel
-  const linhas = [["Tipo", "Preço", "Capacidade", "Vendidos", "Validados", "Receita"]].concat(
+  const linhas = [["Tipo", "Preço atual", "Capacidade", "Vendidos", "Validados", "Receita"]].concat(
     r.tipos.map((t) => [texto(t.nome), num(t.preco), t.quantidade_total, t.quantidade_vendida, t.ingressos_usados, num(t.receita)])
   );
   const csv = linhas.map((l) => l.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(";")).join("\r\n");

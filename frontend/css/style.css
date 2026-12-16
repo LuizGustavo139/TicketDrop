@@ -326,3 +326,13 @@ a.sec{background:#fff;color:var(--tinta);border:1px solid var(--linha)}
 .troca .sep{margin:0 8px;color:var(--linha)}
 .link-troca:disabled{color:var(--suave);cursor:default;text-decoration:none}
 @media(max-width:400px){.codigo-caixas{gap:6px}.codigo-caixas input{height:50px;font-size:1.35rem}}
+
+/* ===== Carregar mais eventos ===== */
+.mais{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:26px}
+.mais small{color:var(--suave);font-size:.85rem}
+button.btn-mais{position:relative;min-width:240px;padding:12px 22px;border-radius:12px;transition:background .15s,border-color .15s,transform .15s}
+button.btn-mais:hover{border-color:var(--acento);color:var(--acento);transform:translateY(-1px)}
+button.btn-mais.carregando,button.btn-mais.carregando:disabled{color:transparent;background:#fff;border-color:var(--linha);cursor:progress}
+.btn-mais.carregando::after{content:"";position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(43,68,255,.25);border-top-color:var(--acento);animation:girar .7s linear infinite}
+.ingresso.entrando{animation:.45s cubic-bezier(.2,.8,.3,1) both entrar-pagina}
+@media(prefers-reduced-motion:reduce){.ingresso.entrando,.btn-mais.carregando::after{animation:none}}

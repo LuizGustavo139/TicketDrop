@@ -19,7 +19,7 @@ function bilhete(i) {
   else rotulo = ["cancelado", "Cancelado"];
   return '<article class="bilhete' + (usado ? " usado" : "") + '"><div class="corpo"><span class="badge ' + rotulo[0] + '">' + rotulo[1] + "</span>" +
     "<h2>" + esc(e.titulo) + "</h2>" +
-    '<p class="meta">' + esc(t.nome) + " · " + brl(t.preco) + "</p>" +
+    '<p class="meta">' + esc(t.nome) + " · " + brl(i.preco_pago ?? t.preco) + "</p>" +
     '<p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p>" +
     (usado && i.usado_em ? '<p class="meta">Utilizado em ' + dataBR(i.usado_em) + "</p>" : "") +
     '</div><div class="canhoto"><div class="qr" data-qr="' + esc(i.codigo_qr) + '"></div><span class="codigo">' + esc(i.codigo_qr.slice(0, 8)) + "…</span></div></article>";

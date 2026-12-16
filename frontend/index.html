@@ -5,6 +5,10 @@
   <form class="busca" id="busca"><input id="q" type="search" placeholder="Buscar pelo nome do evento" aria-label="Buscar evento"><button class="btn">Buscar</button></form>
   <div id="erro"></div>
   <div class="lista" id="lista"></div>
+  <div class="mais" id="mais" hidden>
+    <button class="btn sec btn-mais" id="btn-mais" type="button">Carregar mais eventos</button>
+    <small id="mostrando"></small>
+  </div>
 </main>
 <dialog id="detalhe"><div class="in" id="det"></div></dialog>
 <script>
@@ -18,17 +22,73 @@ function canhoto(e) {
   return "<small>a partir de</small><strong>" + (min === 0 ? "Grátis" : brl(min)) + "</strong>";
 }
 
+const POR_PAGINA = 20;
+let temMais = false;
+
+function cartao(e, novo = false, ordem = 0) {
+  return '<button class="ingresso' + (novo ? " entrando" : "") + '" data-id="' + e.id + '"' + (novo ? ' style="animation-delay:' + Math.min(ordem, 8) * 45 + 'ms"' : "") + '>' +
+    '<div class="corpo"><h2>' + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p></div>" +
+    '<div class="canhoto">' + canhoto(e) + "</div></button>";
+}
+
+// Pede um evento a mais do que mostra: se ele vier, ainda há outra página
+async function buscarPagina(offset) {
+  const params = new URLSearchParams({ limite: POR_PAGINA + 1, offset });
+  if (termo) params.set("busca", termo);
+  const pagina = await api("/eventos?" + params);
+  temMais = pagina.length > POR_PAGINA;
+  return pagina.slice(0, POR_PAGINA);
+}
+
+function erroLista(err) { document.getElementById("erro").innerHTML = '<div class="msg">' + esc(err.message) + "</div>"; }
+
+function atualizarRodape() {
+  document.getElementById("mais").hidden = !temMais;
+  document.getElementById("mostrando").textContent = "Mostrando " + eventos.length + " eventos";
+}
+
 async function carregar(busca = termo) {
   termo = busca;
   document.getElementById("erro").innerHTML = "";
   try {
-    eventos = await api("/eventos" + (busca ? "?busca=" + encodeURIComponent(busca) : ""));
+    eventos = await buscarPagina(0);
     lista.innerHTML = eventos.length
-      ? eventos.map((e) => '<button class="ingresso" data-id="' + e.id + '"><div class="corpo"><h2>' + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + '</p></div><div class="canhoto">' + canhoto(e) + "</div></button>").join("")
+      ? eventos.map((e) => cartao(e)).join("")
       : '<p class="vazio">' + (busca ? "Nenhum evento encontrado para essa busca." : "Ainda não há eventos publicados.") + "</p>";
   } catch (err) {
-    document.getElementById("erro").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
+    temMais = false;
+    erroLista(err);
   }
+  atualizarRodape();
+}
+
+async function carregarMais() {
+  const botao = document.getElementById("btn-mais");
+  botao.disabled = true; botao.classList.add("carregando");
+  try {
+    // Ignora repetidos (a lista pode mudar entre uma página e outra)
+    const novos = (await buscarPagina(eventos.length)).filter((n) => !eventos.some((e) => e.id === n.id));
+    eventos.push(...novos);
+    lista.insertAdjacentHTML("beforeend", novos.map((e, i) => cartao(e, true, i)).join(""));
+  } catch (err) {
+    erroLista(err);
+  } finally {
+    botao.disabled = false; botao.classList.remove("carregando");
+    atualizarRodape();
+  }
+}
+document.getElementById("btn-mais").onclick = carregarMais;
+
+// Depois de uma compra, atualiza só aquele evento (sem perder as páginas já carregadas)
+async function atualizarEvento(id) {
+  try {
+    const novo = await api("/eventos/" + id);
+    const i = eventos.findIndex((e) => e.id == id);
+    if (i < 0) return;
+    eventos[i] = novo;
+    const el = lista.querySelector('.ingresso[data-id="' + id + '"]');
+    if (el) el.outerHTML = cartao(novo);
+  } catch { /* se falhar, a lista só fica um pouco desatualizada */ }
 }
 
 // Uma linha por tipo de ingresso, com o seletor de quantidade (0 até 10)
@@ -79,10 +139,10 @@ det.onclick = async (ev) => {
   botao.disabled = true; botao.textContent = "Comprando…";
   try {
     const p = await api("/pedidos", { metodo: "POST", corpo: { itens } });
-    await carregar();
+    await atualizarEvento(id);
     desenhar(id, '<div class="msg ok">Compra realizada! ' + p.ingressos.length + " ingresso(s), total " + brl(p.valor_total) + '. <a href="meus-ingressos.html">Ver meus ingressos</a></div>');
   } catch (err) {
-    await carregar();   // a disponibilidade pode ter mudado
+    await atualizarEvento(id);   // a disponibilidade pode ter mudado
     desenhar(id, '<div class="msg">' + esc(err.message) + "</div>");
   }
 };
