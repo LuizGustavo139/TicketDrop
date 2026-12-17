@@ -20,7 +20,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Login com autenticação JWT
 - "Esqueci minha senha" com link de uso único, enviado por e-mail
 - Busca e listagem de eventos publicados, com botão "Carregar mais" (20 por vez)
-- Compra de ingressos (até 10 por tipo)
+- Compra de ingressos (até 10 por pessoa em cada evento, somando todas as compras)
+- Aviso por e-mail se o evento for cancelado
 - Tela "Meus ingressos" com o código QR de cada ingresso
 
 **Organizador**
@@ -29,6 +30,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade, direto no painel (a quantidade não pode ficar abaixo do já vendido)
 - Edição do evento (nome, descrição, local e data) numa janela no painel
 - Publicação, cancelamento e exclusão de eventos
+- Eventos encerrados e cancelados ficam num bloco separado no painel
 - Validação de ingressos na entrada
 - Relatórios de vendas, receita, ocupação e entradas (a receita usa o preço pago em cada venda, então não muda se o preço for alterado depois)
 
@@ -48,6 +50,9 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Cada ingresso tem um `codigo_qr` único (UUID) e só pode ser **usado uma vez**.
 - Um evento só pode ser publicado se tiver pelo menos um tipo de ingresso.
 - Eventos com ingressos vendidos não podem ser apagados, apenas cancelados.
+- **Cancelar é definitivo**: os ingressos ainda não usados são cancelados e cada comprador recebe um e-mail. O evento não pode voltar a ser publicado.
+- Um evento publicado vira **encerrado** automaticamente 12 horas depois do horário de início (e também não muda mais de situação).
+- Cada pessoa pode ter no máximo **10 ingressos por evento**, somando todas as compras (cancelados não contam). Compras simultâneas da mesma pessoa são processadas uma de cada vez para o limite não ser driblado.
 - Rascunhos só são visíveis para o organizador dono.
 - O **pagamento é simulado**: o pedido já nasce como `pago`.
 
@@ -246,7 +251,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 92 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**) validação do QR e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 105 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
