@@ -22,7 +22,9 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Busca e listagem de eventos publicados, com botão "Carregar mais" (20 por vez)
 - Compra de ingressos (até 10 por pessoa em cada evento, somando todas as compras)
 - Aviso por e-mail se o evento for cancelado
-- Tela "Meus ingressos" com o código QR de cada ingresso
+- Página própria de cada evento (`evento.html?id=...`), com botões para compartilhar e enviar pelo WhatsApp
+- E-mail com os ingressos (resumo e códigos) logo depois da compra
+- Tela "Meus ingressos" com o código QR de cada ingresso, agrupados por evento e separados em "Próximos" e "Passados e cancelados"
 
 **Organizador**
 - Cadastro sujeito a **aprovação de um administrador** (até lá, a conta funciona como cliente)
@@ -32,7 +34,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Publicação, cancelamento e exclusão de eventos
 - Eventos encerrados e cancelados ficam num bloco separado no painel
 - Validação de ingressos na entrada
-- Relatórios de vendas, receita, ocupação e entradas (a receita usa o preço pago em cada venda, então não muda se o preço for alterado depois)
+- Relatórios de vendas, receita, ocupação e entradas (a receita usa o preço pago em cada venda e não inclui ingressos cancelados, que aparecem separados)
 
 **Administrador**
 - Tela "Aprovações" para aprovar ou recusar pedidos de organizador
@@ -108,6 +110,7 @@ sistema-ingresso/
     ├── css/style.css
     ├── js/api.js                # comunicação com a API
     ├── index.html               # lista de eventos
+    ├── evento.html              # página de um evento (compra e compartilhamento)
     ├── login.html
     ├── redefinir-senha.html     # esqueci minha senha / nova senha
     ├── meus-ingressos.html
@@ -251,7 +254,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 105 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 109 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
