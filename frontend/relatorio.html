@@ -15,22 +15,28 @@ const kpi = (rotulo, valor, detalhe) => '<div class="kpi"><small>' + rotulo + "<
 const barra = (pct) => '<div class="barra" role="img" aria-label="' + Math.round(pct) + '%"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></div>';
 const diaBR = (iso) => iso.split("-").reverse().join("/");
 
-function linhaTipo(t) {
+const STATUS = { rascunho: "Rascunho", publicado: "Publicado", cancelado: "Cancelado", encerrado: "Encerrado" };
+
+function linhaTipo(t, comCancelados) {
   const pct = t.quantidade_total ? (t.quantidade_vendida * 100) / t.quantidade_total : 0;
-  return "<tr><td>" + esc(t.nome) + '</td><td class="num">' + brl(t.preco) + '</td><td class="num">' + t.quantidade_vendida + " / " + t.quantidade_total + "</td><td>" + barra(pct) + '</td><td class="num">' + t.ingressos_usados + '</td><td class="num">' + brl(t.receita) + "</td></tr>";
+  return "<tr><td>" + esc(t.nome) + '</td><td class="num">' + brl(t.preco) + '</td><td class="num">' + t.quantidade_vendida + " / " + t.quantidade_total + "</td><td>" + barra(pct) + "</td>" +
+    (comCancelados ? '<td class="num">' + t.ingressos_cancelados + "</td>" : "") +
+    '<td class="num">' + t.ingressos_usados + '</td><td class="num">' + brl(t.receita) + "</td></tr>";
 }
 
 function desenhar(r) {
   const e = r.evento, faltam = e.ingressos_vendidos - e.ingressos_usados;
   document.title = "Relatório — " + e.titulo;
-  let h = '<div class="intro"><h1>' + esc(e.titulo) + "</h1><p>" + dataBR(e.data_hora) + ' · <span class="badge ' + esc(e.status) + '">' + esc(e.status) + "</span></p></div>";
+  let h = '<div class="intro"><h1>' + esc(e.titulo) + "</h1><p>" + dataBR(e.data_hora) + ' · <span class="badge ' + esc(e.status) + '">' + (STATUS[e.status] || esc(e.status)) + "</span></p></div>";
+  const comCancelados = e.ingressos_cancelados > 0;
   h += '<div class="kpis">' +
     kpi("Ingressos vendidos", e.ingressos_vendidos, "de " + e.capacidade + " (" + e.ocupacao + "%)") +
     kpi("Arrecadado", brl(e.receita)) +
-    kpi("Validados na entrada", e.ingressos_usados, faltam + " ainda não entraram") + "</div>";
+    kpi("Validados na entrada", e.ingressos_usados, faltam + " ainda não entraram") +
+    (comCancelados ? kpi("Cancelados", e.ingressos_cancelados, "fora da receita") : "") + "</div>";
 
-  h += '<h2 class="sub">Por tipo de ingresso</h2><div class="rolagem"><table class="tabela"><thead><tr><th>Tipo</th><th class="num">Preço atual</th><th class="num">Vendidos</th><th>Ocupação</th><th class="num">Validados</th><th class="num">Receita</th></tr></thead><tbody>' +
-    (r.tipos.length ? r.tipos.map(linhaTipo).join("") : '<tr><td colspan="6" class="vazio">Nenhum tipo de ingresso cadastrado.</td></tr>') + "</tbody></table></div>";
+  h += '<h2 class="sub">Por tipo de ingresso</h2><div class="rolagem"><table class="tabela"><thead><tr><th>Tipo</th><th class="num">Preço atual</th><th class="num">Vendidos</th><th>Ocupação</th>' + (comCancelados ? '<th class="num">Cancelados</th>' : "") + '<th class="num">Validados</th><th class="num">Receita</th></tr></thead><tbody>' +
+    (r.tipos.length ? r.tipos.map((t) => linhaTipo(t, comCancelados)).join("") : '<tr><td colspan="7" class="vazio">Nenhum tipo de ingresso cadastrado.</td></tr>') + "</tbody></table></div>";
 
   const maxDia = Math.max(1, ...r.vendas_por_dia.map((d) => d.ingressos));
   h += '<h2 class="sub">Vendas por dia</h2>' + (r.vendas_por_dia.length
@@ -38,7 +44,7 @@ function desenhar(r) {
     : '<p class="vazio">Ainda não houve vendas.</p>');
 
   h += '<p class="acoes"><button class="btn sec" id="csv" type="button">Baixar CSV</button></p>' +
-    '<p class="meta" style="color:var(--suave)">A receita soma o valor pago em cada venda, mesmo que o preço tenha mudado depois.</p>';
+    '<p class="meta" style="color:var(--suave)">A receita soma o valor pago em cada venda, mesmo que o preço tenha mudado depois. Ingressos cancelados não entram na receita.</p>';
   $("conteudo").innerHTML = h;
   $("csv").onclick = () => baixarCsv(r);
 }
@@ -47,8 +53,8 @@ function desenhar(r) {
 function baixarCsv(r) {
   const num = (v) => Number(v).toFixed(2).replace(".", ",");
   const texto = (c) => (/^[=+\-@]/.test(String(c)) ? "'" + c : String(c)); // evita fórmula no Excel
-  const linhas = [["Tipo", "Preço atual", "Capacidade", "Vendidos", "Validados", "Receita"]].concat(
-    r.tipos.map((t) => [texto(t.nome), num(t.preco), t.quantidade_total, t.quantidade_vendida, t.ingressos_usados, num(t.receita)])
+  const linhas = [["Tipo", "Preço atual", "Capacidade", "Vendidos", "Cancelados", "Validados", "Receita"]].concat(
+    r.tipos.map((t) => [texto(t.nome), num(t.preco), t.quantidade_total, t.quantidade_vendida, t.ingressos_cancelados, t.ingressos_usados, num(t.receita)])
   );
   const csv = linhas.map((l) => l.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(";")).join("\r\n");
   const a = document.createElement("a");

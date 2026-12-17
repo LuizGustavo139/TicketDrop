@@ -375,3 +375,57 @@ button.btn-mais.carregando,button.btn-mais.carregando:disabled{color:transparent
 .ev-finalizados>.ev-lista{margin-top:14px}
 .ev-finalizados .ev-card{opacity:.92}
 .limite-pessoa{margin:8px 0 0;font-size:.85rem;color:var(--suave)}
+
+/* ===== Cartões da página inicial como links ===== */
+a.ingresso{text-decoration:none;color:inherit}
+a.ingresso:focus-visible{outline:3px solid var(--acento);outline-offset:3px}
+a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-decoration:none}
+
+/* ===== Página do evento ===== */
+.voltar-link{margin:0 0 14px}
+.voltar-link a{color:var(--suave);text-decoration:none;font-weight:600;font-size:.92rem}
+.voltar-link a:hover{color:var(--acento)}
+.evp-carregando{padding:40px;text-align:center;color:var(--suave)}
+.evp{animation:.45s cubic-bezier(.2,.8,.3,1) both entrar-pagina}
+.evp-topo{position:relative;overflow:hidden;background:var(--tinta);color:#fff;border-radius:18px;padding:34px 34px 28px}
+.evp-topo::before{content:"";position:absolute;width:320px;height:320px;right:-90px;top:-150px;border-radius:50%;background:radial-gradient(circle,rgba(255,210,63,.3),transparent 70%)}
+.evp-topo::after{content:"";position:absolute;width:260px;height:260px;left:-80px;bottom:-170px;border-radius:50%;background:radial-gradient(circle,rgba(43,68,255,.5),transparent 70%)}
+.evp-topo>*{position:relative;z-index:1}
+.evp-topo h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.01em}
+.evp-meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;color:rgba(255,255,255,.82)}
+.evp-meta span{display:inline-flex;align-items:center;gap:8px}
+.evp-compartilhar{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.evp-btn{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;font:600 .9rem "Figtree",sans-serif;text-decoration:none;cursor:pointer;transition:background .15s,border-color .15s}
+.evp-btn:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.5)}
+.evp-btn.whatsapp:hover{background:#1faa53;border-color:#1faa53}
+.evp-aviso{margin-top:16px;padding:14px 18px;border-radius:12px;font-weight:600}
+.evp-aviso.cancelado{background:#fde8ea;color:var(--erro)}
+.evp-aviso.encerrado{background:#eef1f7;color:#46506e}
+.evp-aviso.rascunho{background:#fff8dc;color:#6b5300}
+.evp-corpo{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start;margin-top:22px}
+.evp-sobre,.evp-compra{background:var(--papel);border-radius:16px;padding:24px;box-shadow:0 1px 2px rgba(26,32,64,.08),0 10px 26px -14px rgba(26,32,64,.22)}
+.evp-sobre h2,.evp-compra h2{font-size:1.25rem;margin-bottom:12px}
+.evp-descricao{margin:0;white-space:pre-line;line-height:1.65}
+.evp-compra{position:sticky;top:88px}
+.evp-tipo{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px dashed var(--linha)}
+.evp-tipo b{display:block}
+.evp-tipo small{color:var(--suave);font-size:.84rem}
+.evp-tipo small.pouco{color:#b45309;font-weight:600}
+.evp-qtd{display:flex;align-items:center;gap:10px;font-weight:700}
+.evp-qtd select{width:auto;padding:7px 10px;border-radius:9px;border:1.5px solid var(--linha);font-weight:600}
+.evp-total{display:flex;justify-content:space-between;font-weight:700;font-size:1.15rem;padding:14px 0 2px;margin-top:4px;border-top:2px solid var(--tinta)}
+.evp-compra .btn-grande{margin-top:16px}
+.evp-compra .msg{margin:0 0 10px}
+@media(max-width:860px){.evp-corpo{grid-template-columns:1fr}.evp-compra{position:static;order:-1}.evp-topo{padding:26px 22px 22px}}
+
+/* ===== Meus ingressos agrupados ===== */
+.mi-grupo{margin-bottom:26px}
+.mi-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
+.mi-cab h2{font-size:1.35rem}
+.mi-cab h2 a{color:var(--tinta);text-decoration:none}
+.mi-cab h2 a:hover{color:var(--acento)}
+.mi-cab .meta{margin:4px 0 0;color:var(--suave)}
+.mi-qtd{flex-shrink:0;font-size:.82rem;font-weight:600;padding:4px 11px;border-radius:99px;background:#fff;box-shadow:0 1px 2px rgba(26,32,64,.1)}
+.bilhete h3{font-size:1.25rem;margin:8px 0 2px}
+.mi-passados{margin-top:10px}
+.mi-passados>.mi-grupo:first-of-type{margin-top:18px}

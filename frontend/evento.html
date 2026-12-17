@@ -1,0 +1,140 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Evento</title><script src="js/api.js"></script></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
+<main>
+  <p class="voltar-link"><a href="index.html">← Todos os eventos</a></p>
+  <div id="evento" aria-live="polite"><div class="evp-carregando">Carregando evento…</div></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const id = new URLSearchParams(location.search).get("id");
+const svg = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ic = {
+  local: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+  data: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  compartilhar: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
+  whatsapp: svg('<path d="M3 21l1.6-4.7A8.5 8.5 0 1 1 8 19.6L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-1 .8a4 4 0 0 1-2.1-2.1l.8-1-1-2L9 9.5z"/>'),
+};
+let evento = null;
+
+function situacao(e) {
+  const passou = new Date(e.data_hora) <= new Date();
+  if (e.status === "cancelado") return ["cancelado", "Este evento foi cancelado. Os ingressos vendidos foram cancelados e os compradores foram avisados por e-mail."];
+  if (e.status === "encerrado" || passou) return ["encerrado", "Este evento já aconteceu."];
+  if (e.status === "rascunho") return ["rascunho", "Rascunho: só você está vendo esta página. Publique o evento no painel para abrir as vendas."];
+  return null;
+}
+
+function linhaTipo(t, aVenda) {
+  const max = aVenda ? Math.min(10, t.disponiveis) : 0;
+  const opcoes = Array.from({ length: max + 1 }, (_, n) => '<option value="' + n + '">' + n + "</option>").join("");
+  const estoque = t.disponiveis <= 0 ? "Esgotado" : t.disponiveis <= 10 ? "Últimos " + t.disponiveis + "!" : t.disponiveis + " disponíveis";
+  return '<div class="evp-tipo"><div><b>' + esc(t.nome) + '</b><small class="' + (t.disponiveis <= 10 ? "pouco" : "") + '">' + estoque + "</small></div>" +
+    '<div class="evp-qtd"><span>' + (Number(t.preco) === 0 ? "Grátis" : brl(t.preco)) + "</span>" +
+    (max > 0 ? '<select data-tipo="' + t.id + '" data-preco="' + t.preco + '" aria-label="Quantidade de ' + esc(t.nome) + '">' + opcoes + "</select>" : "") +
+    "</div></div>";
+}
+
+function desenhar(aviso = "") {
+  const e = evento, sit = situacao(e);
+  const aVenda = !sit && e.status === "publicado";
+  const compravel = aVenda && e.tipos_ingresso.some((t) => t.disponiveis > 0);
+  const voltar = encodeURIComponent("evento.html?id=" + e.id);
+  document.title = e.titulo + " — Ingressos";
+
+  let botao = "";
+  if (compravel) botao = Auth.token
+    ? '<button class="btn btn-grande" id="comprar" type="button" disabled>Escolha os ingressos</button>'
+    : '<a class="btn btn-grande" href="login.html?voltar=' + voltar + '">Entrar para comprar</a>';
+
+  $("evento").innerHTML =
+    '<article class="evp">' +
+      '<header class="evp-topo">' +
+        "<h1>" + esc(e.titulo) + "</h1>" +
+        '<div class="evp-meta"><span>' + ic.data + dataBR(e.data_hora) + "</span><span>" + ic.local + esc(e.local) + "</span></div>" +
+        '<div class="evp-compartilhar">' +
+          '<button class="evp-btn" id="compartilhar" type="button">' + ic.compartilhar + "Compartilhar</button>" +
+          '<a class="evp-btn whatsapp" id="whatsapp" target="_blank" rel="noopener">' + ic.whatsapp + "WhatsApp</a>" +
+        "</div>" +
+      "</header>" +
+      (sit ? '<div class="evp-aviso ' + sit[0] + '">' + sit[1] + "</div>" : "") +
+      '<div class="evp-corpo">' +
+        '<section class="evp-sobre"><h2>Sobre o evento</h2>' +
+          (e.descricao ? '<p class="evp-descricao">' + esc(e.descricao) + "</p>" : '<p class="vazio">O organizador não adicionou uma descrição.</p>') +
+        "</section>" +
+        '<aside class="evp-compra"><h2>Ingressos</h2>' +
+          '<div id="aviso" role="status">' + aviso + "</div>" +
+          (e.tipos_ingresso.length ? e.tipos_ingresso.map((t) => linhaTipo(t, aVenda)).join("") : '<p class="vazio">Os ingressos ainda não foram liberados.</p>') +
+          (compravel ? '<div class="evp-total"><span>Total</span><span id="total">' + brl(0) + "</span></div>" +
+            '<p class="limite-pessoa">Até 10 ingressos por pessoa neste evento, somando todas as suas compras.</p>' : "") +
+          botao +
+        "</aside>" +
+      "</div>" +
+    "</article>";
+
+  // Compartilhar: menu nativo do celular, ou copia o link no computador
+  const texto = e.titulo + " — " + dataBR(e.data_hora) + " · " + e.local;
+  $("whatsapp").href = "https://wa.me/?text=" + encodeURIComponent(texto + "\n" + location.href);
+  $("compartilhar").onclick = async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: e.titulo, text: texto, url: location.href }); } catch { /* cancelou */ }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(location.href);
+      $("compartilhar").innerHTML = ic.compartilhar + "Link copiado!";
+      setTimeout(() => { if ($("compartilhar")) $("compartilhar").innerHTML = ic.compartilhar + "Compartilhar"; }, 2000);
+    } catch { prompt("Copie o link do evento:", location.href); }
+  };
+}
+
+function itensEscolhidos() {
+  return [...document.querySelectorAll(".evp-compra select[data-tipo]")]
+    .map((s) => ({ tipo_ingresso_id: Number(s.dataset.tipo), quantidade: Number(s.value), preco: Number(s.dataset.preco) }))
+    .filter((i) => i.quantidade > 0);
+}
+
+// Atualiza o total e o botão quando a quantidade muda
+$("evento").onchange = () => {
+  const itens = itensEscolhidos();
+  const total = itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0);
+  const qtd = itens.reduce((soma, i) => soma + i.quantidade, 0);
+  if ($("total")) $("total").textContent = brl(total);
+  const b = $("comprar");
+  if (b) { b.disabled = !qtd; b.textContent = qtd ? "Comprar " + qtd + " ingresso" + (qtd > 1 ? "s" : "") + " · " + brl(total) : "Escolha os ingressos"; }
+};
+
+$("evento").onclick = async (ev) => {
+  if (ev.target.id !== "comprar") return;
+  const botao = ev.target;
+  const itens = itensEscolhidos().map((i) => ({ tipo_ingresso_id: i.tipo_ingresso_id, quantidade: i.quantidade }));
+  if (!itens.length) return;
+  botao.disabled = true; botao.classList.add("carregando");
+  let aviso;
+  try {
+    const p = await api("/pedidos", { metodo: "POST", corpo: { itens } });
+    aviso = '<div class="msg ok">Compra realizada! ' + p.ingressos.length + " ingresso(s), total " + brl(p.valor_total) +
+      '. Enviamos os ingressos para o seu e-mail. <a href="meus-ingressos.html">Ver meus ingressos</a></div>';
+  } catch (err) {
+    aviso = '<div class="msg">' + esc(err.message) + "</div>";
+  }
+  try { evento = await api("/eventos/" + id); } catch { /* mantém o que já estava na tela */ }
+  desenhar(aviso);
+  $("aviso").scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+
+async function carregar() {
+  if (!id) { naoEncontrado(); return; }
+  try {
+    evento = await api("/eventos/" + id);
+    desenhar();
+  } catch (err) {
+    if (err.status === 404) naoEncontrado();
+    else $("evento").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
+  }
+}
+function naoEncontrado() {
+  document.title = "Evento não encontrado — Ingressos";
+  $("evento").innerHTML = '<div class="ev-vazio"><b>Evento não encontrado</b>Ele pode ter sido removido ou o link está incompleto. <a href="index.html">Ver todos os eventos</a></div>';
+}
+carregar();
+</script></body></html>

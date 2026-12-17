@@ -3,7 +3,7 @@
 <main>
   <div class="intro"><h1>Meus ingressos</h1><p>Apresente o QR Code na entrada do evento.</p></div>
   <div id="msg"></div>
-  <div class="lista" id="lista"></div>
+  <div id="lista"></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -18,13 +18,26 @@ function bilhete(i) {
   else if (i.status === "valido") rotulo = ["valido", "Válido"];
   else if (i.status === "usado") rotulo = ["usado", "Utilizado"];
   else rotulo = ["cancelado", "Cancelado"];
-  return '<article class="bilhete' + (usado ? " usado" : "") + '"><div class="corpo"><span class="badge ' + rotulo[0] + '">' + rotulo[1] + "</span>" +
-    "<h2>" + esc(e.titulo) + "</h2>" +
-    '<p class="meta">' + esc(t.nome) + " · " + brl(i.preco_pago ?? t.preco) + "</p>" +
-    '<p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p>" +
+  const apagado = usado || i.status === "cancelado" || e.status !== "publicado";
+  return '<article class="bilhete' + (apagado ? " usado" : "") + '"><div class="corpo"><span class="badge ' + rotulo[0] + '">' + rotulo[1] + "</span>" +
+    "<h3>" + esc(t.nome) + "</h3>" +
+    '<p class="meta">' + brl(i.preco_pago ?? t.preco) + "</p>" +
     (usado && i.usado_em ? '<p class="meta">Utilizado em ' + dataBR(i.usado_em) + "</p>" : "") +
     '</div><div class="canhoto"><div class="qr" data-qr="' + esc(i.codigo_qr) + '"></div><span class="codigo">' + esc(i.codigo_qr.slice(0, 8)) + "…</span></div></article>";
 }
+
+// Um bloco por evento, com os ingressos dele
+function grupo(g) {
+  const e = g.evento, n = g.ingressos.length;
+  return '<section class="mi-grupo"><header class="mi-cab"><div>' +
+      '<h2><a href="evento.html?id=' + e.id + '">' + esc(e.titulo) + "</a></h2>" +
+      '<p class="meta">' + dataBR(e.data_hora) + " · " + esc(e.local) + "</p></div>" +
+      '<span class="mi-qtd">' + n + " ingresso" + (n > 1 ? "s" : "") + "</span></header>" +
+    '<div class="lista">' + g.ingressos.map(bilhete).join("") + "</div></section>";
+}
+
+// Próximo = ainda vai acontecer (ou está acontecendo) e não foi cancelado nem encerrado
+const ehProximo = (e) => e.status === "publicado" && new Date(e.data_hora).getTime() + 12 * 3600e3 > Date.now();
 
 async function carregar() {
   try {
@@ -33,7 +46,22 @@ async function carregar() {
       lista.innerHTML = '<p class="vazio">Você ainda não comprou nenhum ingresso. <a href="index.html">Ver eventos</a></p>';
       return;
     }
-    lista.innerHTML = ingressos.map(bilhete).join("");
+    const grupos = new Map();
+    for (const i of ingressos) {
+      const e = i.tipo_ingresso.evento;
+      if (!grupos.has(e.id)) grupos.set(e.id, { evento: e, ingressos: [] });
+      grupos.get(e.id).ingressos.push(i);
+    }
+    const quando = (g) => new Date(g.evento.data_hora).getTime();
+    const proximos = [...grupos.values()].filter((g) => ehProximo(g.evento)).sort((a, b) => quando(a) - quando(b));
+    const passados = [...grupos.values()].filter((g) => !ehProximo(g.evento)).sort((a, b) => quando(b) - quando(a));
+
+    lista.innerHTML =
+      '<h2 class="sub">Próximos</h2>' +
+      (proximos.length ? proximos.map(grupo).join("") : '<p class="vazio">Nenhum evento pela frente. <a href="index.html">Ver eventos</a></p>') +
+      (passados.length
+        ? '<details class="ev-finalizados mi-passados"><summary>Passados e cancelados <span>' + passados.length + "</span></summary>" + passados.map(grupo).join("") + "</details>"
+        : "");
     // O QR Code só pode ser desenhado depois que os elementos estão na página
     lista.querySelectorAll("[data-qr]").forEach((el) => {
       new QRCode(el, { text: el.dataset.qr, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });

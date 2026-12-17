@@ -133,7 +133,14 @@ async function logar(email, senha) {
   const t = await api("/auth/login", { metodo: "POST", corpo: { email, senha } });
   const u = await Auth.entrar(t.access_token);
   if (u.organizador_status === "pendente") avisar("Seu pedido para ser organizador está em análise. Enquanto um administrador não aprova, você usa o sistema como cliente.", "info");
-  location.href = u.tipo === "organizador" ? "painel.html" : u.tipo === "admin" ? "admin.html" : "index.html";
+  location.href = voltarPara() || (u.tipo === "organizador" ? "painel.html" : u.tipo === "admin" ? "admin.html" : "index.html");
+}
+
+// Volta para a página de onde a pessoa veio (ex.: evento.html?id=5).
+// Só aceita páginas do próprio site, para o link de login não poder mandar a pessoa a outro lugar.
+function voltarPara() {
+  const destino = new URLSearchParams(location.search).get("voltar") || "";
+  return /^[a-z0-9-]+\.html(\?[a-z0-9=&%-]*)?$/i.test(destino) ? destino : null;
 }
 function erro(e) { msg.innerHTML = '<div class="msg" role="alert">' + esc(e.message) + "</div>"; }
 

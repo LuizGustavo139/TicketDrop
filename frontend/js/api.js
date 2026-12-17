@@ -59,7 +59,8 @@ if (!("onpagereveal" in window)) document.documentElement.classList.add("sem-vt"
 
 function montarNav() {
   const u = Auth.usuario;
-  const atual = location.pathname.split("/").pop() || "index.html";
+  let atual = location.pathname.split("/").pop() || "index.html";
+  if (atual === "evento.html") atual = "index.html"; // a página de um evento fica dentro de "Eventos"
   const link = (href, txt) =>
     `<a href="${href}"${href === atual ? ' aria-current="page"' : ""}>${txt}</a>`;
   const links =
