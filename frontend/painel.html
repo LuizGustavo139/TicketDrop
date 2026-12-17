@@ -49,7 +49,7 @@ const ic = {
   grafico: svg('<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>'),
   editar: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>'),
 };
-const STATUS = { rascunho: "Rascunho", publicado: "Publicado", cancelado: "Cancelado" };
+const STATUS = { rascunho: "Rascunho", publicado: "Publicado", cancelado: "Cancelado", encerrado: "Encerrado" };
 const abertos = new Set(); // eventos com o formulário de ingresso aberto
 let eventos = {};            // eventos carregados, por id (para preencher a edição)
 let editandoTipo = null;     // "idEvento:idTipo" do ingresso em edição
@@ -70,7 +70,7 @@ function linhaTipo(t, editavel) {
     '<div class="tipo-vendas"><div class="barra' + (pct >= 100 ? " esgotado" : "") + '"><span style="width:' + pct + '%"></span></div><small>' + t.quantidade_vendida + " de " + t.quantidade_total + " vendidos</small></div>" +
     '<div class="tipo-botoes">' +
       (editavel ? '<button class="icone-btn editar" type="button" data-acao="editar-tipo" data-tipo="' + t.id + '" aria-label="Editar ingresso ' + esc(t.nome) + '" title="Editar ingresso">' + ic.editar + "</button>" : "") +
-      '<button class="icone-btn" type="button" data-acao="del-tipo" data-tipo="' + t.id + '" aria-label="Remover ingresso ' + esc(t.nome) + '" title="Remover ingresso">' + ic.lixo + "</button>" +
+      (editavel ? '<button class="icone-btn" type="button" data-acao="del-tipo" data-tipo="' + t.id + '" aria-label="Remover ingresso ' + esc(t.nome) + '" title="Remover ingresso">' + ic.lixo + "</button>" : "") +
     "</div></li>";
 }
 
@@ -101,25 +101,27 @@ function formTipo(e) {
 
 function card(e) {
   const tipos = e.tipos_ingresso, cancelado = e.status === "cancelado";
+  const finalizado = cancelado || e.status === "encerrado"; // não muda mais de situação nem aceita edição
   const vendidos = tipos.reduce((s, t) => s + t.quantidade_vendida, 0), total = tipos.reduce((s, t) => s + t.quantidade_total, 0);
   const dica = e.status === "rascunho"
     ? '<p class="ev-dica">' + (tipos.length ? "Só você vê este evento. Publique quando os ingressos estiverem prontos." : "Só você vê este evento. Adicione pelo menos um ingresso e depois publique.") + "</p>"
-    : cancelado ? '<p class="ev-dica cancelado">Evento cancelado: ele não aparece mais para o público.</p>' : "";
+    : cancelado ? '<p class="ev-dica cancelado">Evento cancelado: ele não aparece mais para o público e os ingressos foram cancelados.</p>'
+    : e.status === "encerrado" ? '<p class="ev-dica encerrado">Evento encerrado: ele já aconteceu. O relatório continua disponível.</p>' : "";
   const principal = e.status === "rascunho" ? '<button class="btn" data-acao="status" data-status="publicado">Publicar evento</button>'
     : e.status === "publicado" ? '<button class="btn sec" data-acao="status" data-status="rascunho">Voltar a rascunho</button>' : "";
 
   return '<article class="ev-card" data-id="' + e.id + '">' +
     '<header class="ev-topo"><div><h3>' + esc(e.titulo) + '</h3><p class="ev-meta"><span>' + ic.local + esc(e.local) + "</span><span>" + ic.data + dataBR(e.data_hora) + "</span></p></div>" +
       '<div class="ev-topo-dir"><span class="ev-status ' + e.status + '">' + STATUS[e.status] + "</span>" +
-        (cancelado ? "" : '<button class="btn-texto ev-editar" type="button" data-acao="editar-evento">' + ic.editar + "Editar</button>") +
+        (finalizado ? "" : '<button class="btn-texto ev-editar" type="button" data-acao="editar-evento">' + ic.editar + "Editar</button>") +
       "</div></header>" + dica +
     '<section class="ev-ingressos"><div class="ev-sec"><h4>Ingressos</h4>' + (tipos.length ? "<span>" + vendidos + " de " + total + " vendidos</span>" : "") + "</div>" +
-      '<ul class="tipos-lista">' + (tipos.map((t) => linhaTipo(t, !cancelado)).join("") || '<li class="tipos-vazio">Nenhum tipo de ingresso ainda.</li>') + "</ul>" +
-      (cancelado ? "" : abertos.has(String(e.id)) ? formTipo(e) : '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>") +
+      '<ul class="tipos-lista">' + (tipos.map((t) => linhaTipo(t, !finalizado)).join("") || '<li class="tipos-vazio">Nenhum tipo de ingresso ainda.</li>') + "</ul>" +
+      (finalizado ? "" : abertos.has(String(e.id)) ? formTipo(e) : '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>") +
     "</section>" +
     '<footer class="ev-acoes"><a class="btn-texto" href="relatorio.html?id=' + e.id + '">' + ic.grafico + "Ver relatório</a>" +
       '<div class="ev-acoes-dir">' +
-        (cancelado ? "" : '<button class="btn-texto" data-acao="status" data-status="cancelado">Cancelar evento</button>') +
+        (finalizado ? "" : '<button class="btn-texto" data-acao="status" data-status="cancelado">Cancelar evento</button>') +
         '<button class="btn-texto risco" data-acao="del">' + ic.lixo + "Apagar</button>" + principal +
       "</div></footer></article>";
 }
@@ -138,8 +140,21 @@ async function carregar() {
   carregarResumo();
   const lista = await api("/eventos/meus");
   eventos = Object.fromEntries(lista.map((e) => [String(e.id), e]));
-  $("eventos").innerHTML = lista.length ? lista.map(card).join("")
-    : '<div class="ev-vazio"><b>Nenhum evento ainda</b>Preencha o formulário ao lado para criar o seu primeiro.</div>';
+  if (!lista.length) {
+    $("eventos").innerHTML = '<div class="ev-vazio"><b>Nenhum evento ainda</b>Preencha o formulário ao lado para criar o seu primeiro.</div>';
+    return;
+  }
+  // Ativos primeiro (do mais próximo ao mais distante); encerrados e cancelados num bloco à parte
+  const finalizados = lista.filter((e) => e.status === "encerrado" || e.status === "cancelado");
+  const ativos = lista.filter((e) => !finalizados.includes(e)).sort((a, b) => new Date(a.data_hora) - new Date(b.data_hora));
+  const bloco = $("finalizados-bloco");
+  const aberto = bloco ? bloco.open : false; // mantém aberto/fechado entre recargas
+  $("eventos").innerHTML =
+    (ativos.length ? ativos.map(card).join("") : '<div class="ev-vazio"><b>Nenhum evento ativo</b>Crie um novo evento no formulário ao lado.</div>') +
+    (finalizados.length
+      ? '<details class="ev-finalizados" id="finalizados-bloco"' + (aberto ? " open" : "") + '><summary>Encerrados e cancelados <span>' + finalizados.length + "</span></summary>" +
+        '<div class="ev-lista">' + finalizados.map(card).join("") + "</div></details>"
+      : "");
 }
 
 // Não deixa escolher data no passado
@@ -177,8 +192,13 @@ $("eventos").onclick = (ev) => {
     b.closest("form").outerHTML = '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>";
   }
   if (a === "status") {
-    const nomes = { publicado: "Evento publicado.", rascunho: "Evento voltou a ser rascunho.", cancelado: "Evento cancelado." };
-    if (b.dataset.status === "cancelado" && !confirm("Cancelar este evento? Ele deixa de aparecer para o público.")) return;
+    const nomes = { publicado: "Evento publicado.", rascunho: "Evento voltou a ser rascunho.", cancelado: "Evento cancelado. Quem comprou ingresso está sendo avisado por e-mail." };
+    if (b.dataset.status === "cancelado" && !confirm(
+      "Cancelar este evento?\n\n" +
+      "• Ele deixa de aparecer para o público.\n" +
+      "• Todos os ingressos ainda não usados são cancelados.\n" +
+      "• Cada comprador recebe um e-mail avisando.\n\n" +
+      "Isso não pode ser desfeito.")) return;
     rodar(() => api("/eventos/" + id, { metodo: "PATCH", corpo: { status: b.dataset.status } }), nomes[b.dataset.status]);
   }
   if (a === "del" && confirm("Apagar este evento? Não dá para desfazer.")) rodar(() => api("/eventos/" + id, { metodo: "DELETE" }), "Evento apagado.");

@@ -111,7 +111,8 @@ function desenhar(id, aviso = "") {
     (e.descricao ? "<p>" + esc(e.descricao) + "</p>" : "") +
     '<div id="aviso" role="status">' + aviso + "</div>" +
     (e.tipos_ingresso.length ? e.tipos_ingresso.map(linhaTipo).join("") : '<p class="vazio">O organizador ainda não liberou ingressos.</p>') +
-    (compravel ? '<div class="total"><span>Total</span><span id="total">' + brl(0) + "</span></div>" : "") +
+    (compravel ? '<div class="total"><span>Total</span><span id="total">' + brl(0) + "</span></div>" +
+      '<p class="limite-pessoa">Limite de 10 ingressos por pessoa neste evento, somando todas as suas compras.</p>' : "") +
     '<div class="acoes">' + botao + '<button class="btn sec" id="fechar" type="button">Fechar</button></div>';
   document.getElementById("fechar").onclick = () => dlg.close();
   if (!dlg.open) dlg.showModal();

@@ -14,6 +14,7 @@ function bilhete(i) {
   const t = i.tipo_ingresso, e = t.evento, usado = i.status === "usado";
   let rotulo;
   if (e.status === "cancelado") rotulo = ["cancelado", "Evento cancelado"];
+  else if (i.status === "valido" && e.status === "encerrado") rotulo = ["usado", "Evento encerrado"];
   else if (i.status === "valido") rotulo = ["valido", "Válido"];
   else if (i.status === "usado") rotulo = ["usado", "Utilizado"];
   else rotulo = ["cancelado", "Cancelado"];

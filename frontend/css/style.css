@@ -361,3 +361,17 @@ button.btn-mais.carregando,button.btn-mais.carregando:disabled{color:transparent
 @keyframes abrir-dialogo{from{opacity:0;transform:translateY(14px) scale(.98)}}
 @media(prefers-reduced-motion:reduce){.editar-tipo,.dlg-editar[open],.dlg-acoes button.btn.carregando::after{animation:none}}
 @media(max-width:560px){.ev-topo{flex-wrap:wrap}.ev-topo-dir{flex-direction:row;align-items:center}}
+
+/* ===== Encerrados e cancelados ===== */
+.ev-status.encerrado{background:#e8ebf3;color:#46506e}
+.ev-dica.encerrado{background:#eef1f7;color:#46506e}
+.ev-finalizados{margin-top:8px}
+.ev-finalizados>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:12px 16px;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(26,32,64,.08);font:700 1rem "Bricolage Grotesque",sans-serif;color:var(--tinta);transition:background .15s}
+.ev-finalizados>summary::-webkit-details-marker{display:none}
+.ev-finalizados>summary::before{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin-right:2px}
+.ev-finalizados[open]>summary::before{transform:rotate(45deg)}
+.ev-finalizados>summary:hover{background:#f6f8fc}
+.ev-finalizados>summary span{font:600 .8rem "Figtree",sans-serif;padding:2px 9px;border-radius:99px;background:#e8ebf3;color:var(--suave)}
+.ev-finalizados>.ev-lista{margin-top:14px}
+.ev-finalizados .ev-card{opacity:.92}
+.limite-pessoa{margin:8px 0 0;font-size:.85rem;color:var(--suave)}
