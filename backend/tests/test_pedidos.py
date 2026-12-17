@@ -64,14 +64,16 @@ def test_nao_vende_evento_rascunho_cancelado_ou_passado(client, novo_usuario, ev
 
     client.patch(f"/eventos/{evento['id']}", headers=org, json={"status": "rascunho"})
     assert comprar(client, cliente, (tipo, 1)).status_code == 409
-    client.patch(f"/eventos/{evento['id']}", headers=org, json={"status": "cancelado"})
-    assert comprar(client, cliente, (tipo, 1)).status_code == 409
 
     client.patch(f"/eventos/{evento['id']}", headers=org, json={"status": "publicado"})
     with engine.begin() as c:
         c.execute(text("UPDATE eventos SET data_hora = now() - interval '1 hour'"))
     r = comprar(client, cliente, (tipo, 1))
     assert r.status_code == 409 and "já aconteceu" in r.json()["detail"]
+
+    # Cancelado é o último passo: depois dele o evento não volta mais
+    client.patch(f"/eventos/{evento['id']}", headers=org, json={"status": "cancelado"})
+    assert comprar(client, cliente, (tipo, 1)).status_code == 409
 
 
 def test_tipo_inexistente(client, novo_usuario):

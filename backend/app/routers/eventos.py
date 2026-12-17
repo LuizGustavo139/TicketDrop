@@ -1,12 +1,15 @@
+import html
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
+from app import email as correio
 from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_opcional
-from app.models import Evento, TipoIngresso, Usuario
+from app.models import Evento, Ingresso, Pedido, TipoIngresso, Usuario
+from app.utils import formatar_data_br
 from app.schemas import (
     EventoAtualizar,
     EventoCriar,
@@ -19,6 +22,13 @@ from app.schemas import (
 router = APIRouter(prefix="/eventos", tags=["Eventos"])
 
 FUSO_BR = timezone(timedelta(hours=-3))
+
+# Um evento publicado vira "encerrado" este tempo depois do horário de início
+# (não sabemos quanto cada evento dura; 12 horas cobre quase todos).
+ENCERRA_APOS = timedelta(hours=12)
+
+# Situações finais: daqui o evento não muda mais de status
+STATUS_FINAIS = ("cancelado", "encerrado")
 
 
 # ------------------------------------------------------------------ helpers
@@ -58,6 +68,77 @@ def _carregar_tipo(db: Session, evento: Evento, tipo_id: int) -> TipoIngresso:
     return tipo
 
 
+def _encerrar_passados(db: Session, organizador_id: int) -> None:
+    """Marca como encerrados os eventos publicados que já aconteceram."""
+    db.execute(
+        update(Evento)
+        .where(
+            Evento.organizador_id == organizador_id,
+            Evento.status == "publicado",
+            Evento.data_hora < datetime.now(timezone.utc) - ENCERRA_APOS,
+        )
+        .values(status="encerrado")
+    )
+    db.commit()
+
+
+def avisar_cancelamento(email: str, nome: str, evento: str, quando: str, quantidade: int, total: str) -> None:
+    """E-mail para quem comprou ingresso de um evento cancelado. Roda depois da resposta."""
+    plural = "ingresso" if quantidade == 1 else "ingressos"
+    try:
+        correio.enviar_email(
+            para=email,
+            assunto=f"Evento cancelado: {evento}",
+            texto=(
+                f"Olá, {nome}!\n\nO evento \"{evento}\" ({quando}) foi cancelado pelo organizador.\n\n"
+                f"Seus {quantidade} {plural} (total de {total}) foram cancelados e não valem mais na entrada.\n\n"
+                "Sentimos muito pelo transtorno."
+            ),
+            html=correio.html_simples(
+                "Evento cancelado",
+                [
+                    f"Olá, {html.escape(nome)}! O evento <b>{html.escape(evento)}</b> ({html.escape(quando)}) "
+                    "foi cancelado pelo organizador.",
+                    f"Seus <b>{quantidade} {plural}</b> (total de {total}) foram cancelados e não valem mais na entrada.",
+                ],
+                "",
+                ["Sentimos muito pelo transtorno."],
+            ),
+        )
+    except correio.FalhaEnvio:
+        pass  # o erro já foi registrado no log; o cancelamento continua valendo
+
+
+def _cancelar_ingressos(db: Session, evento: Evento) -> list[tuple]:
+    """Cancela os ingressos ainda válidos do evento.
+
+    Devolve (email, nome, quantidade, total) de cada comprador, para o aviso.
+    Ingressos já usados na entrada ficam como estão.
+    """
+    compradores = db.execute(
+        select(Usuario.email, Usuario.nome, func.count(Ingresso.id), func.sum(Ingresso.preco_pago))
+        .select_from(Ingresso)
+        .join(Pedido, Ingresso.pedido_id == Pedido.id)
+        .join(Usuario, Pedido.usuario_id == Usuario.id)
+        .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
+        .where(TipoIngresso.evento_id == evento.id, Ingresso.status == "valido", Pedido.status == "pago")
+        .group_by(Usuario.id, Usuario.email, Usuario.nome)
+    ).all()
+    db.execute(
+        update(Ingresso)
+        .where(
+            Ingresso.status == "valido",
+            Ingresso.tipo_ingresso_id.in_(select(TipoIngresso.id).where(TipoIngresso.evento_id == evento.id)),
+        )
+        .values(status="cancelado")
+    )
+    return compradores
+
+
+def _brl(valor) -> str:
+    return "R$ " + f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
 def _so_campos_enviados(dados) -> dict:
     """Pega só o que o cliente mandou. Campos obrigatórios não aceitam null."""
     campos = dados.model_dump(exclude_unset=True)
@@ -93,7 +174,11 @@ def listar_meus_eventos(
     usuario: Usuario = Depends(exigir_organizador),
     db: Session = Depends(get_db),
 ):
-    """Todos os eventos do organizador logado, inclusive rascunhos."""
+    """Todos os eventos do organizador logado, inclusive rascunhos.
+
+    Eventos publicados que já aconteceram são marcados como `encerrado` aqui.
+    """
+    _encerrar_passados(db, usuario.id)
     consulta = (
         select(Evento)
         .options(selectinload(Evento.tipos_ingresso))
@@ -155,18 +240,27 @@ def criar_evento(
     "/{evento_id}",
     response_model=EventoResposta,
     summary="Atualizar ou publicar evento",
-    responses={**{403: {"description": "Evento de outro organizador ou usuário não é organizador"}, 404: {"description": "Evento não encontrado"}}, 409: {"description": "Publicar exige ao menos um tipo de ingresso"}, 422: {"description": "Data no passado"}},
+    responses={**{403: {"description": "Evento de outro organizador ou usuário não é organizador"}, 404: {"description": "Evento não encontrado"}}, 409: {"description": "Publicar exige ao menos um tipo de ingresso, ou evento cancelado/encerrado não muda de situação"}, 422: {"description": "Data no passado"}},
 )
 def atualizar_evento(
     evento_id: int,
     dados: EventoAtualizar,
+    background: BackgroundTasks,
     usuario: Usuario = Depends(exigir_organizador),
     db: Session = Depends(get_db),
 ):
-    """Atualiza só os campos enviados. Para publicar: {"status": "publicado"}."""
+    """Atualiza só os campos enviados. Para publicar: {"status": "publicado"}.
+
+    Cancelar (`{"status": "cancelado"}`) é definitivo: os ingressos ainda válidos são
+    cancelados e cada comprador recebe um e-mail avisando.
+    """
     evento = _carregar_evento(db, evento_id)
     _exigir_dono(evento, usuario)
     campos = _so_campos_enviados(dados)
+
+    novo_status = campos.get("status")
+    if novo_status and novo_status != evento.status and evento.status in STATUS_FINAIS:
+        raise HTTPException(409, f"Evento {evento.status} não pode mudar de situação")
 
     if "data_hora" in campos:
         campos["data_hora"] = _exigir_data_futura(campos["data_hora"])
@@ -176,9 +270,16 @@ def atualizar_evento(
             409, "Crie pelo menos um tipo de ingresso antes de publicar o evento"
         )
 
+    cancelando = novo_status == "cancelado" and evento.status != "cancelado"
     for campo, valor in campos.items():
         setattr(evento, campo, valor)
+    compradores = _cancelar_ingressos(db, evento) if cancelando else []
     db.commit()
+
+    # Avisos por e-mail depois de responder (não atrasa o organizador)
+    quando = formatar_data_br(evento.data_hora)
+    for email, nome, quantidade, total in compradores:
+        background.add_task(avisar_cancelamento, email, nome, evento.titulo, quando, quantidade, _brl(total))
     return _carregar_evento(db, evento_id)
 
 

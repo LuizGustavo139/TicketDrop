@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
@@ -14,7 +14,8 @@ from app.utils import com_fuso
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
-MAX_POR_TIPO = 10
+MAX_POR_TIPO = 10    # por compra, em cada tipo de ingresso
+MAX_POR_PESSOA = 10  # por evento, somando todas as compras da pessoa
 
 # Carrega o pedido já com ingressos, tipos e eventos (evita consultas extras na resposta)
 _CARREGAR_TUDO = (
@@ -41,7 +42,7 @@ def _carregar_pedido(db: Session, pedido_id: int) -> Pedido:
     responses={
         401: {"description": "Token inválido ou expirado"},
         404: {"description": "Tipo de ingresso não encontrado"},
-        409: {"description": "Evento fora de venda, já realizado ou ingressos esgotados"},
+        409: {"description": "Evento fora de venda, já realizado, ingressos esgotados ou limite por pessoa atingido"},
         422: {"description": "Dados inválidos ou mais de 10 ingressos por tipo"},
     },
 )
@@ -56,6 +57,9 @@ def criar_pedido(
     O SELECT ... FOR UPDATE trava as linhas dos lotes, então duas pessoas nunca
     conseguem comprar o mesmo último ingresso ao mesmo tempo.
 
+    Cada pessoa pode ter no máximo MAX_POR_PESSOA ingressos por evento, somando
+    todas as suas compras (ingressos cancelados não contam).
+
     O pagamento é SIMULADO: o pedido já nasce como 'pago'.
     """
     # Junta itens repetidos do mesmo tipo
@@ -68,6 +72,10 @@ def criar_pedido(
     ids = sorted(quantidades)  # sempre na mesma ordem, para evitar travamento (deadlock)
 
     try:
+        # Trava a linha do comprador: duas compras da MESMA pessoa ao mesmo tempo
+        # passam uma de cada vez, e o limite por pessoa não pode ser driblado.
+        db.execute(select(Usuario.id).where(Usuario.id == usuario.id).with_for_update())
+
         tipos = db.scalars(
             select(TipoIngresso)
             .where(TipoIngresso.id.in_(ids))
@@ -105,6 +113,8 @@ def criar_pedido(
                 )
             total += tipo.preco * qtd
 
+        _conferir_limite_por_pessoa(db, usuario, tipos, quantidades, eventos)
+
         pedido = Pedido(usuario_id=usuario.id, valor_total=total, status="pago")
         db.add(pedido)
         for tipo in tipos:
@@ -119,6 +129,37 @@ def criar_pedido(
         raise
 
     return _carregar_pedido(db, pedido.id)
+
+
+def _conferir_limite_por_pessoa(db: Session, usuario: Usuario, tipos, quantidades, eventos) -> None:
+    pedindo: dict[int, int] = defaultdict(int)
+    for tipo in tipos:
+        pedindo[tipo.evento_id] += quantidades[tipo.id]
+
+    ja_tem = dict(
+        db.execute(
+            select(TipoIngresso.evento_id, func.count(Ingresso.id))
+            .select_from(Ingresso)
+            .join(Pedido, Ingresso.pedido_id == Pedido.id)
+            .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
+            .where(
+                Pedido.usuario_id == usuario.id,
+                Pedido.status == "pago",
+                Ingresso.status != "cancelado",
+                TipoIngresso.evento_id.in_(pedindo),
+            )
+            .group_by(TipoIngresso.evento_id)
+        ).all()
+    )
+    for evento_id, qtd in pedindo.items():
+        tem = ja_tem.get(evento_id, 0)
+        if tem + qtd > MAX_POR_PESSOA:
+            restam = MAX_POR_PESSOA - tem
+            detalhe = f"Você já tem {tem}; ainda pode comprar {restam}." if restam > 0 else f"Você já tem {tem}."
+            raise HTTPException(
+                409,
+                f"Limite de {MAX_POR_PESSOA} ingressos por pessoa em '{eventos[evento_id].titulo}'. {detalhe}",
+            )
 
 
 @router.get(
