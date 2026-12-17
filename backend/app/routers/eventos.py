@@ -9,7 +9,7 @@ from app import email as correio
 from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_opcional
 from app.models import Evento, Ingresso, Pedido, TipoIngresso, Usuario
-from app.utils import formatar_data_br
+from app.utils import formatar_brl, formatar_data_br
 from app.schemas import (
     EventoAtualizar,
     EventoCriar,
@@ -133,10 +133,6 @@ def _cancelar_ingressos(db: Session, evento: Evento) -> list[tuple]:
         .values(status="cancelado")
     )
     return compradores
-
-
-def _brl(valor) -> str:
-    return "R$ " + f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def _so_campos_enviados(dados) -> dict:
@@ -279,7 +275,7 @@ def atualizar_evento(
     # Avisos por e-mail depois de responder (não atrasa o organizador)
     quando = formatar_data_br(evento.data_hora)
     for email, nome, quantidade, total in compradores:
-        background.add_task(avisar_cancelamento, email, nome, evento.titulo, quando, quantidade, _brl(total))
+        background.add_task(avisar_cancelamento, email, nome, evento.titulo, quando, quantidade, formatar_brl(total))
     return _carregar_evento(db, evento_id)
 
 

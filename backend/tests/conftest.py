@@ -74,6 +74,7 @@ from sqlalchemy import text  # noqa: E402
 from app.database import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.routers.auth import enviar_codigo_verificacao as ENVIAR_CODIGO_REAL  # noqa: E402
+from app.routers.pedidos import enviar_ingressos as ENVIAR_INGRESSOS_REAL  # noqa: E402
 
 TABELAS = [
     "ingressos", "pedidos", "tipos_ingresso", "eventos",
@@ -83,6 +84,8 @@ SENHA = "senha-de-teste-123"
 
 # Códigos de verificação "enviados" durante o teste: {email: último código}
 CODIGOS: dict[str, str] = {}
+# E-mails de compra "enviados" durante o teste: [(email, nome, resumo)]
+EMAILS_COMPRA: list = []
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -112,6 +115,15 @@ def capturar_codigos(monkeypatch):
 
     CODIGOS.clear()
     monkeypatch.setattr(rotas_auth, "enviar_codigo_verificacao", lambda email, codigo: CODIGOS.__setitem__(email, codigo))
+
+
+@pytest.fixture(autouse=True)
+def capturar_emails_de_compra(monkeypatch):
+    """Em vez de enviar o e-mail da compra, guarda em EMAILS_COMPRA."""
+    from app.routers import pedidos as rotas_pedidos
+
+    EMAILS_COMPRA.clear()
+    monkeypatch.setattr(rotas_pedidos, "enviar_ingressos", lambda *args: EMAILS_COMPRA.append(args))
 
 
 @pytest.fixture

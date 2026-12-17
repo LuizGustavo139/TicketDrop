@@ -1,16 +1,19 @@
+import html
 from collections import defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app import email as correio
+from app.config import settings
 from app.database import get_db
 from app.deps import get_usuario_atual
 from app.models import Evento, Ingresso, Pedido, TipoIngresso, Usuario
 from app.schemas import PedidoCriar, PedidoResposta
-from app.utils import com_fuso
+from app.utils import com_fuso, formatar_brl, formatar_data_br
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
@@ -48,6 +51,7 @@ def _carregar_pedido(db: Session, pedido_id: int) -> Pedido:
 )
 def criar_pedido(
     dados: PedidoCriar,
+    background: BackgroundTasks,
     usuario: Usuario = Depends(get_usuario_atual),
     db: Session = Depends(get_db),
 ):
@@ -61,6 +65,8 @@ def criar_pedido(
     todas as suas compras (ingressos cancelados não contam).
 
     O pagamento é SIMULADO: o pedido já nasce como 'pago'.
+
+    Depois da compra, a pessoa recebe um e-mail com o resumo e os códigos dos ingressos.
     """
     # Junta itens repetidos do mesmo tipo
     quantidades: dict[int, int] = defaultdict(int)
@@ -128,7 +134,82 @@ def criar_pedido(
         db.rollback()  # desfaz tudo e libera o travamento
         raise
 
-    return _carregar_pedido(db, pedido.id)
+    completo = _carregar_pedido(db, pedido.id)
+    # E-mail com os ingressos, enviado depois da resposta (não atrasa a compra)
+    background.add_task(enviar_ingressos, usuario.email, usuario.nome, _resumo_do_pedido(completo))
+    return completo
+
+
+def _resumo_do_pedido(pedido: Pedido) -> dict:
+    """Dados simples do pedido para o e-mail (o envio roda depois que a sessão fecha)."""
+    eventos: dict[int, dict] = {}
+    for ingresso in pedido.ingressos:
+        tipo, evento = ingresso.tipo_ingresso, ingresso.tipo_ingresso.evento
+        ev = eventos.setdefault(evento.id, {
+            "titulo": evento.titulo,
+            "quando": formatar_data_br(evento.data_hora),
+            "local": evento.local,
+            "itens": {},
+            "codigos": [],
+        })
+        item = ev["itens"].setdefault(tipo.nome, [0, Decimal("0")])
+        item[0] += 1
+        item[1] += ingresso.preco_pago
+        ev["codigos"].append(str(ingresso.codigo_qr))
+    return {
+        "numero": pedido.id,
+        "total": formatar_brl(pedido.valor_total),
+        "eventos": [
+            {**ev, "itens": [(nome, qtd, formatar_brl(valor)) for nome, (qtd, valor) in ev["itens"].items()]}
+            for ev in eventos.values()
+        ],
+    }
+
+
+def enviar_ingressos(email: str, nome: str, resumo: dict) -> None:
+    """E-mail de confirmação da compra, com os códigos dos ingressos."""
+    link = settings.frontend_url.rstrip("/") + "/meus-ingressos.html"
+    linhas, blocos = [], []
+    for ev in resumo["eventos"]:
+        itens = [f"{qtd}x {nome_tipo} ({valor})" for nome_tipo, qtd, valor in ev["itens"]]
+        linhas += [
+            f"{ev['titulo']}",
+            f"{ev['quando']} · {ev['local']}",
+            *itens,
+            "Códigos:",
+            *[f"  {c}" for c in ev["codigos"]],
+            "",
+        ]
+        codigos_html = "".join(
+            f'<div style="font:13px monospace;color:#1a2040;padding:2px 0">{html.escape(c)}</div>' for c in ev["codigos"]
+        )
+        blocos.append(
+            '<div style="margin:0 0 16px;padding:14px 16px;border-radius:12px;background:#fff8dc">'
+            f'<div style="font:700 17px Arial,sans-serif;color:#1a2040">{html.escape(ev["titulo"])}</div>'
+            f'<div style="font-size:13px;color:#5b647f;margin:2px 0 8px">{html.escape(ev["quando"])} · {html.escape(ev["local"])}</div>'
+            + "".join(f'<div style="font-size:14px;color:#1a2040">{html.escape(i)}</div>' for i in itens)
+            + f'<div style="margin-top:8px;font-size:12px;color:#5b647f">Códigos dos ingressos:</div>{codigos_html}</div>'
+        )
+    try:
+        correio.enviar_email(
+            para=email,
+            assunto=f"Seus ingressos (pedido nº {resumo['numero']})",
+            texto=(
+                f"Olá, {nome}! Sua compra foi confirmada.\n\n" + "\n".join(linhas)
+                + f"Total: {resumo['total']}\n\nO QR Code de cada ingresso está em: {link}\n"
+                "Apresente-o na entrada do evento."
+            ),
+            html=correio.html_simples(
+                "Compra confirmada!",
+                [f"Olá, {html.escape(nome)}! Estes são os seus ingressos (pedido nº {resumo['numero']}):"],
+                "".join(blocos)
+                + f'<p style="margin:0 0 14px;font:700 16px Arial,sans-serif;color:#1a2040">Total: {resumo["total"]}</p>'
+                + correio.bloco_botao(html.escape(link), "Ver meus ingressos (QR Code)"),
+                ["Apresente o QR Code na entrada do evento. Ele também está salvo na sua conta."],
+            ),
+        )
+    except correio.FalhaEnvio:
+        pass  # a compra já foi feita; o erro de envio fica registrado no log
 
 
 def _conferir_limite_por_pessoa(db: Session, usuario: Usuario, tipos, quantidades, eventos) -> None:

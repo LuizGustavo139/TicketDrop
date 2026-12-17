@@ -10,3 +10,8 @@ def com_fuso(data: datetime) -> datetime:
 
 def formatar_data_br(data: datetime) -> str:
     return com_fuso(data).astimezone(FUSO_BR).strftime("%d/%m/%Y às %H:%M")
+
+
+def formatar_brl(valor) -> str:
+    """1234.5 -> "R$ 1.234,50" """
+    return "R$ " + f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")

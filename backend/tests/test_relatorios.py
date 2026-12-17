@@ -72,3 +72,25 @@ def test_relatorio_de_outro_organizador(client, novo_usuario, evento_publicado):
     outro, _ = novo_usuario("organizador")
     assert client.get(f"/relatorios/eventos/{evento['id']}", headers=outro).status_code == 403
     assert client.get("/relatorios/eventos/999", headers=outro).status_code == 404
+
+
+def test_cancelados_saem_da_receita_e_aparecem_separados(client, novo_usuario, evento_publicado, monkeypatch):
+    from app.routers import eventos as rotas_eventos
+
+    monkeypatch.setattr(rotas_eventos, "avisar_cancelamento", lambda *a: None)
+    org, evento = evento_publicado(tipos=[("Pista", "50.00", 100)])
+    tipo = evento["tipos_ingresso"][0]["id"]
+    cliente, _ = novo_usuario("cliente")
+    ingressos = comprar(client, cliente, tipo, 3)["ingressos"]
+    client.post("/ingressos/validar", headers=org, json={"codigo_qr": ingressos[0]["codigo_qr"]})  # 1 usado
+    client.patch(f"/eventos/{evento['id']}", headers=org, json={"status": "cancelado"})        # 2 cancelados
+
+    rel = client.get(f"/relatorios/eventos/{evento['id']}", headers=org).json()
+    assert rel["evento"]["ingressos_vendidos"] == 1 and rel["evento"]["ingressos_cancelados"] == 2
+    assert Decimal(rel["evento"]["receita"]) == Decimal("50.00")
+    assert rel["tipos"][0]["quantidade_vendida"] == 1 and rel["tipos"][0]["ingressos_cancelados"] == 2
+    assert sum(d["ingressos"] for d in rel["vendas_por_dia"]) == 1
+
+    geral = client.get("/relatorios/eventos", headers=org).json()
+    assert geral["ingressos_vendidos"] == 1 and geral["ingressos_cancelados"] == 2
+    assert Decimal(geral["receita"]) == Decimal("50.00")

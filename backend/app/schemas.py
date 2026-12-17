@@ -203,7 +203,8 @@ class ResumoEvento(BaseModel):
     titulo: str
     data_hora: datetime
     status: str
-    ingressos_vendidos: int
+    ingressos_vendidos: int = Field(description="Ingressos vendidos e não cancelados")
+    ingressos_cancelados: int = Field(default=0, description="Ingressos cancelados (ex.: evento cancelado)")
     capacidade: int
     ingressos_usados: int  # já passaram pela validação na entrada
     receita: Decimal
@@ -215,9 +216,10 @@ class RelatorioTipo(BaseModel):
     nome: str
     preco: Decimal = Field(description="Preço ATUAL do tipo de ingresso")
     quantidade_total: int
-    quantidade_vendida: int
+    quantidade_vendida: int = Field(description="Ingressos vendidos e não cancelados")
+    ingressos_cancelados: int = 0
     ingressos_usados: int
-    receita: Decimal = Field(description="Soma do preço pago em cada ingresso vendido")
+    receita: Decimal = Field(description="Soma do preço pago nos ingressos vendidos (sem os cancelados)")
 
 
 class VendaDia(BaseModel):
@@ -234,6 +236,7 @@ class RelatorioEvento(BaseModel):
 
 class RelatorioGeral(BaseModel):
     ingressos_vendidos: int
+    ingressos_cancelados: int = 0
     ingressos_usados: int
     receita: Decimal
     eventos: list[ResumoEvento]
