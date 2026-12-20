@@ -1,14 +1,14 @@
 import html
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app import email as correio
 from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_opcional
-from app.models import Evento, Ingresso, Pedido, TipoIngresso, Usuario
+from app.models import CapaEvento, Evento, Ingresso, Pedido, TipoIngresso, Usuario
 from app.utils import formatar_brl, formatar_data_br
 from app.schemas import (
     EventoAtualizar,
@@ -392,3 +392,119 @@ def apagar_tipo_ingresso(
         )
     db.delete(tipo)
     db.commit()
+
+
+# -------------------------------------------------------------------- capa
+TAMANHO_MAX_CAPA = 2 * 1024 * 1024  # 2 MB (o site já reduz a imagem antes de enviar)
+_FORMATOS = ("image/jpeg", "image/png", "image/webp")
+
+
+def _tipo_da_imagem(dados: bytes) -> str | None:
+    """Descobre o formato pelos primeiros bytes do arquivo (não confia no nome nem no cabeçalho)."""
+    if dados.startswith(bytes.fromhex("ffd8ff")):
+        return "image/jpeg"
+    if dados.startswith(bytes.fromhex("89504e470d0a1a0a")):
+        return "image/png"
+    if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+async def _ler_imagem(request: Request) -> bytes:
+    """Lê o corpo da requisição (a imagem), parando se passar do tamanho máximo."""
+    mensagem = f"A imagem pode ter no máximo {TAMANHO_MAX_CAPA // (1024 * 1024)} MB"
+    tamanho = request.headers.get("content-length", "")
+    if tamanho.isdigit() and int(tamanho) > TAMANHO_MAX_CAPA:
+        raise HTTPException(413, mensagem)
+    dados = bytearray()
+    async for parte in request.stream():
+        dados.extend(parte)
+        if len(dados) > TAMANHO_MAX_CAPA:
+            raise HTTPException(413, mensagem)
+    return bytes(dados)
+
+
+def _evento_editavel(db: Session, evento_id: int, usuario: Usuario) -> Evento:
+    evento = _carregar_evento(db, evento_id)
+    _exigir_dono(evento, usuario)
+    if evento.status in STATUS_FINAIS:
+        raise HTTPException(409, f"Evento {evento.status} não pode ter a capa alterada")
+    return evento
+
+
+@router.put(
+    "/{evento_id}/capa",
+    response_model=EventoResposta,
+    summary="Enviar ou trocar a capa do evento",
+    description=(
+        "Envie a imagem direto no corpo da requisição, com `Content-Type` image/jpeg, "
+        f"image/png ou image/webp (até {TAMANHO_MAX_CAPA // (1024 * 1024)} MB). Funciona em "
+        "rascunhos e eventos publicados."
+    ),
+    openapi_extra={"requestBody": {"required": True, "content": {
+        t: {"schema": {"type": "string", "format": "binary"}} for t in _FORMATOS
+    }}},
+    responses={
+        403: {"description": "Evento de outro organizador"},
+        409: {"description": "Evento cancelado ou encerrado"},
+        413: {"description": "Imagem grande demais"},
+        415: {"description": "Formato não aceito"},
+    },
+)
+def enviar_capa(
+    evento_id: int,
+    dados: bytes = Depends(_ler_imagem),
+    usuario: Usuario = Depends(exigir_organizador),
+    db: Session = Depends(get_db),
+):
+    evento = _evento_editavel(db, evento_id, usuario)
+    if not dados:
+        raise HTTPException(422, "Envie a imagem no corpo da requisição")
+    tipo = _tipo_da_imagem(dados)
+    if tipo is None:
+        raise HTTPException(415, "Formato não aceito. Use uma imagem JPEG, PNG ou WebP.")
+
+    capa = db.get(CapaEvento, evento.id)
+    if capa is None:
+        db.add(CapaEvento(evento_id=evento.id, tipo=tipo, conteudo=dados))
+    else:
+        capa.tipo, capa.conteudo = tipo, dados
+    evento.capa_atualizada_em = datetime.now(timezone.utc)
+    db.commit()
+    return _carregar_evento(db, evento_id)
+
+
+@router.delete(
+    "/{evento_id}/capa",
+    response_model=EventoResposta,
+    summary="Remover a capa do evento",
+    responses={403: {"description": "Evento de outro organizador"}, 409: {"description": "Evento cancelado ou encerrado"}},
+)
+def remover_capa(
+    evento_id: int,
+    usuario: Usuario = Depends(exigir_organizador),
+    db: Session = Depends(get_db),
+):
+    evento = _evento_editavel(db, evento_id, usuario)
+    capa = db.get(CapaEvento, evento.id)
+    if capa is not None:
+        db.delete(capa)
+    evento.capa_atualizada_em = None
+    db.commit()
+    return _carregar_evento(db, evento_id)
+
+
+@router.get(
+    "/{evento_id}/capa",
+    summary="Ver a capa do evento",
+    description="Devolve a imagem. Pública, para poder ser usada direto numa tag <img>.",
+    response_class=Response,
+    responses={200: {"content": {t: {} for t in _FORMATOS}}, 404: {"description": "Evento sem capa"}},
+)
+def ver_capa(evento_id: int, v: int | None = None, db: Session = Depends(get_db)):
+    capa = db.get(CapaEvento, evento_id)
+    if capa is None:
+        raise HTTPException(404, "Este evento não tem capa")
+    # Com ?v= (que muda a cada troca), o navegador pode guardar a imagem para sempre
+    cache = "public, max-age=31536000, immutable" if v is not None else "public, max-age=300"
+    return Response(content=capa.conteudo, media_type=capa.tipo, headers={"Cache-Control": cache})

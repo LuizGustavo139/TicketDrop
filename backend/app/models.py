@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CHAR, DateTime, ForeignKey, Numeric, String, Text, Uuid, func
+from sqlalchemy import CHAR, DateTime, ForeignKey, LargeBinary, Numeric, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -43,6 +43,15 @@ class Evento(Base):
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Quando a capa foi enviada/trocada pela última vez (nulo = sem capa)
+    capa_atualizada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def capa_url(self) -> str | None:
+        """Endereço da capa na API. O ?v= muda a cada troca, para o navegador não usar a antiga."""
+        if self.capa_atualizada_em is None:
+            return None
+        return f"/eventos/{self.id}/capa?v={int(self.capa_atualizada_em.timestamp() * 1000)}"
 
     tipos_ingresso: Mapped[list["TipoIngresso"]] = relationship(
         back_populates="evento",
@@ -149,3 +158,12 @@ class Transferencia(Base):
     de_usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     para_usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CapaEvento(Base):
+    """Imagem de capa de um evento (os bytes ficam aqui, fora da tabela eventos)."""
+    __tablename__ = "capas_evento"
+
+    evento_id: Mapped[int] = mapped_column(ForeignKey("eventos.id", ondelete="CASCADE"), primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    conteudo: Mapped[bytes] = mapped_column(LargeBinary)

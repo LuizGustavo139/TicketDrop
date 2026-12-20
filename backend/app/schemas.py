@@ -150,6 +150,9 @@ class EventoResposta(BaseModel):
     local: str
     data_hora: datetime
     status: str
+    capa_url: str | None = Field(
+        default=None, description="Caminho da imagem de capa na API (some o endereço da API na frente), ou nulo"
+    )
     tipos_ingresso: list[TipoIngressoResposta] = []
 
 

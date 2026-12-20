@@ -46,7 +46,9 @@ CREATE TABLE eventos (
   data_hora       TIMESTAMPTZ  NOT NULL,
   status          VARCHAR(20)  NOT NULL DEFAULT 'rascunho'
                   CHECK (status IN ('rascunho', 'publicado', 'cancelado', 'encerrado')),
-  criado_em       TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+  criado_em       TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- Quando a capa foi trocada pela última vez (nulo = sem capa)
+  capa_atualizada_em TIMESTAMPTZ
 );
 
 CREATE INDEX idx_eventos_data   ON eventos (data_hora);
@@ -158,3 +160,14 @@ CREATE TABLE transferencias (
 );
 
 CREATE INDEX idx_transferencias_ingresso ON transferencias (ingresso_id);
+
+-- -----------------------------------------------------
+-- Imagem de capa dos eventos (fica no banco porque o disco
+-- do Render gratuito é apagado a cada deploy)
+-- -----------------------------------------------------
+CREATE TABLE capas_evento (
+  evento_id  INT PRIMARY KEY REFERENCES eventos(id) ON DELETE CASCADE,
+  tipo       VARCHAR(20) NOT NULL
+             CHECK (tipo IN ('image/jpeg', 'image/png', 'image/webp')),
+  conteudo   BYTEA NOT NULL
+);
