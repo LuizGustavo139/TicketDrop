@@ -1,16 +1,18 @@
 import html
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app import email as correio
+from app.categorias import CATEGORIAS, Categoria
 from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_opcional
 from app.models import CapaEvento, Evento, Ingresso, Pedido, TipoIngresso, Usuario
 from app.utils import formatar_brl, formatar_data_br
 from app.schemas import (
+    CategoriaInfo,
     EventoAtualizar,
     EventoCriar,
     EventoResposta,
@@ -138,13 +140,26 @@ def _cancelar_ingressos(db: Session, evento: Evento) -> list[tuple]:
 def _so_campos_enviados(dados) -> dict:
     """Pega só o que o cliente mandou. Campos obrigatórios não aceitam null."""
     campos = dados.model_dump(exclude_unset=True)
-    return {k: v for k, v in campos.items() if v is not None or k == "descricao"}
+    # Campos opcionais podem ser apagados enviando null
+    return {k: v for k, v in campos.items() if v is not None or k in ("descricao", "categoria")}
 
 
 # ------------------------------------------------------------ rotas públicas
+@router.get(
+    "/categorias",
+    response_model=list[CategoriaInfo],
+    summary="Listar categorias de evento",
+)
+def listar_categorias():
+    return [CategoriaInfo(valor=v, nome=n) for v, n in CATEGORIAS.items()]
+
+
 @router.get("", response_model=list[EventoResposta], summary="Listar eventos publicados")
 def listar_eventos(
-    busca: str | None = Query(None, max_length=100, description="Busca no título"),
+    busca: str | None = Query(None, max_length=100, description="Busca no nome ou no local (ex.: cidade)"),
+    categoria: Categoria | None = Query(None, description="Veja GET /eventos/categorias"),
+    de: date | None = Query(None, description="A partir deste dia (horário de Brasília)"),
+    ate: date | None = Query(None, description="Até este dia, inclusive (horário de Brasília)"),
     limite: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -159,7 +174,14 @@ def listar_eventos(
         )
     )
     if busca:
-        consulta = consulta.where(Evento.titulo.ilike(f"%{busca}%"))
+        termo = f"%{busca}%"
+        consulta = consulta.where(or_(Evento.titulo.ilike(termo), Evento.local.ilike(termo)))
+    if categoria:
+        consulta = consulta.where(Evento.categoria == categoria)
+    if de:
+        consulta = consulta.where(Evento.data_hora >= datetime.combine(de, time.min, FUSO_BR))
+    if ate:
+        consulta = consulta.where(Evento.data_hora < datetime.combine(ate + timedelta(days=1), time.min, FUSO_BR))
     consulta = consulta.order_by(Evento.data_hora).limit(limite).offset(offset)
     return db.scalars(consulta).all()
 
@@ -225,6 +247,7 @@ def criar_evento(
         descricao=dados.descricao,
         local=dados.local,
         data_hora=_exigir_data_futura(dados.data_hora),
+        categoria=dados.categoria,
         status="rascunho",
     )
     db.add(evento)

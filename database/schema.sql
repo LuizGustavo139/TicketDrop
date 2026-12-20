@@ -48,11 +48,16 @@ CREATE TABLE eventos (
                   CHECK (status IN ('rascunho', 'publicado', 'cancelado', 'encerrado')),
   criado_em       TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- Quando a capa foi trocada pela última vez (nulo = sem capa)
-  capa_atualizada_em TIMESTAMPTZ
+  capa_atualizada_em TIMESTAMPTZ,
+  -- Categoria (veja backend/app/categorias.py); nulo = sem categoria
+  categoria       VARCHAR(20)
+                  CONSTRAINT eventos_categoria_check
+                  CHECK (categoria IN ('show', 'festa', 'teatro', 'comedia', 'esporte', 'curso', 'infantil', 'outro'))
 );
 
 CREATE INDEX idx_eventos_data   ON eventos (data_hora);
 CREATE INDEX idx_eventos_status ON eventos (status);
+CREATE INDEX idx_eventos_categoria ON eventos (categoria);
 
 -- -----------------------------------------------------
 -- Tipos/lotes de ingresso de cada evento (pista, VIP...)

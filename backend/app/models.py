@@ -40,6 +40,7 @@ class Evento(Base):
     local: Mapped[str] = mapped_column(String(200))
     data_hora: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), server_default="rascunho")
+    categoria: Mapped[str | None] = mapped_column(String(20))  # veja app/categorias.py
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

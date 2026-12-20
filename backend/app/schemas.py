@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.categorias import Categoria
+
 
 # ----------------------------------------------------------------- Usuários
 class UsuarioCadastro(BaseModel):
@@ -128,6 +130,7 @@ class EventoCriar(BaseModel):
     local: str = Field(min_length=2, max_length=200, examples=["Praia de Pajuçara, Maceió"])
     # Sem fuso informado, assume horário de Brasília (-03:00)
     data_hora: datetime = Field(examples=["2027-03-20T20:00:00"])
+    categoria: Categoria | None = Field(default=None, description="Veja GET /eventos/categorias")
 
 
 class EventoAtualizar(BaseModel):
@@ -138,6 +141,7 @@ class EventoAtualizar(BaseModel):
     local: str | None = Field(default=None, min_length=2, max_length=200)
     data_hora: datetime | None = None
     status: Literal["rascunho", "publicado", "cancelado", "encerrado"] | None = None
+    categoria: Categoria | None = Field(default=None, description="Envie null para tirar a categoria")
 
 
 class EventoResposta(BaseModel):
@@ -150,6 +154,7 @@ class EventoResposta(BaseModel):
     local: str
     data_hora: datetime
     status: str
+    categoria: str | None = None
     capa_url: str | None = Field(
         default=None, description="Caminho da imagem de capa na API (some o endereço da API na frente), ou nulo"
     )
@@ -291,3 +296,8 @@ class RelatorioGeral(BaseModel):
     ingressos_usados: int
     receita: Decimal
     eventos: list[ResumoEvento]
+
+
+class CategoriaInfo(BaseModel):
+    valor: str = Field(examples=["show"])
+    nome: str = Field(examples=["Shows e música"])
