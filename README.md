@@ -399,10 +399,9 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 
 ---
 
-## 🗺️ Ideias para o futuro
+## 🗺️ Ideia para o futuro
 
 - Integração com gateway de pagamento real
-- Envio do ingresso por e-mail depois da compra
 
 ---
 
