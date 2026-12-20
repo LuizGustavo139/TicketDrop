@@ -37,7 +37,13 @@ def run_migrations_online() -> None:
         _rodar(conexao)
         return
     print(f"Banco de destino: {_destino(settings.database_url)}")
-    engine = create_engine(settings.database_url, poolclass=pool.NullPool)
+    # Se outra conexão estiver usando a tabela, espera no máximo 20 s e falha com uma
+    # mensagem clara ("lock timeout"), em vez de ficar travado até o deploy estourar o tempo.
+    engine = create_engine(
+        settings.database_url,
+        poolclass=pool.NullPool,
+        connect_args={"options": "-c lock_timeout=20000"},
+    )
     with engine.connect() as conexao:
         _rodar(conexao)
 
