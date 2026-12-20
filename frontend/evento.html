@@ -48,7 +48,9 @@ function desenhar(aviso = "") {
 
   $("evento").innerHTML =
     '<article class="evp">' +
-      '<header class="evp-topo">' +
+      (capaUrl(e)
+        ? '<header class="evp-topo com-capa" style="--capa:url(&quot;' + esc(capaUrl(e)) + '&quot;)">'
+        : '<header class="evp-topo">') +
         "<h1>" + esc(e.titulo) + "</h1>" +
         '<div class="evp-meta"><span>' + ic.data + dataBR(e.data_hora) + "</span><span>" + ic.local + esc(e.local) + "</span></div>" +
         '<div class="evp-compartilhar">' +

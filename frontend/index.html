@@ -26,7 +26,9 @@ let temMais = false;
 
 function cartao(e, novo = false, ordem = 0) {
   // Cada cartão é um link para a página do evento (dá para abrir em nova aba e compartilhar)
-  return '<a class="ingresso' + (novo ? " entrando" : "") + '" href="evento.html?id=' + e.id + '" data-id="' + e.id + '"' + (novo ? ' style="animation-delay:' + Math.min(ordem, 8) * 45 + 'ms"' : "") + '>' +
+  const capa = capaUrl(e);
+  return '<a class="ingresso' + (capa ? " com-capa" : "") + (novo ? " entrando" : "") + '" href="evento.html?id=' + e.id + '" data-id="' + e.id + '"' + (novo ? ' style="animation-delay:' + Math.min(ordem, 8) * 45 + 'ms"' : "") + '>' +
+    (capa ? '<img class="ing-capa" src="' + esc(capa) + '" alt="" loading="lazy">' : "") +
     '<div class="corpo"><h2>' + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p></div>" +
     '<div class="canhoto">' + canhoto(e) + "</div></a>";
 }

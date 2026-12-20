@@ -17,6 +17,15 @@
       <div class="campo"><label for="d">Descrição <span class="opcional">(opcional)</span></label><textarea id="d" rows="3" placeholder="Atrações, programação, regras de entrada…"></textarea></div>
       <div class="campo"><label for="l">Local</label><input id="l" minlength="2" maxlength="200" required placeholder="Ex.: Arena Central, São Paulo"></div>
       <div class="campo"><label for="h">Data e hora</label><input id="h" type="datetime-local" required></div>
+      <div class="campo"><span class="rotulo">Capa <span class="opcional">(opcional)</span></span>
+        <label class="capa-area" id="nv-capa-area" for="nv-capa">
+          <input type="file" id="nv-capa" accept="image/jpeg,image/png,image/webp" class="capa-input">
+          <span class="capa-vazia" id="nv-capa-vazia"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="m21 16-5-5-8 9"/></svg><b>Escolher ou arrastar imagem</b><small>JPG, PNG ou WebP. Ela é reduzida automaticamente.</small></span>
+          <img id="nv-capa-previa" class="capa-previa" alt="Prévia da capa" hidden>
+        </label>
+        <small class="capa-erro" id="nv-capa-erro" role="alert"></small>
+        <button type="button" class="btn-texto risco capa-tirar" id="nv-capa-tirar" hidden>Tirar imagem</button>
+      </div>
       <button class="btn btn-grande">Criar evento</button>
     </form>
     <div id="eventos" class="ev-lista"></div>
@@ -33,6 +42,16 @@
     <div class="campo"><label for="ed-d">Descrição <span class="opcional">(opcional)</span></label><textarea id="ed-d" rows="3"></textarea></div>
     <div class="campo"><label for="ed-l">Local</label><input id="ed-l" minlength="2" maxlength="200" required></div>
     <div class="campo"><label for="ed-h">Data e hora</label><input id="ed-h" type="datetime-local" required></div>
+    <div class="campo"><span class="rotulo">Capa</span>
+      <label class="capa-area" id="ed-capa-area" for="ed-capa">
+        <input type="file" id="ed-capa" accept="image/jpeg,image/png,image/webp" class="capa-input">
+        <span class="capa-vazia" id="ed-capa-vazia"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="m21 16-5-5-8 9"/></svg><b>Escolher ou arrastar imagem</b><small>JPG, PNG ou WebP. Ela é reduzida automaticamente.</small></span>
+        <img id="ed-capa-previa" class="capa-previa" alt="Prévia da capa" hidden>
+        <span class="capa-trocar" aria-hidden="true">Trocar imagem</span>
+      </label>
+      <small class="capa-erro" id="ed-capa-erro" role="alert"></small>
+      <button type="button" class="btn-texto risco capa-tirar" id="ed-capa-tirar" hidden>Remover capa</button>
+    </div>
     <div class="dlg-acoes"><button class="btn sec" type="button" id="ed-cancelar">Cancelar</button><button class="btn" id="ed-salvar" value="salvar">Salvar alterações</button></div>
   </form>
 </dialog>
@@ -111,6 +130,7 @@ function card(e) {
     : e.status === "publicado" ? '<button class="btn sec" data-acao="status" data-status="rascunho">Voltar a rascunho</button>' : "";
 
   return '<article class="ev-card" data-id="' + e.id + '">' +
+    (capaUrl(e) ? '<img class="ev-capa" src="' + esc(capaUrl(e)) + '" alt="" loading="lazy">' : "") +
     '<header class="ev-topo"><div><h3>' + esc(e.titulo) + '</h3><p class="ev-meta"><span>' + ic.local + esc(e.local) + "</span><span>" + ic.data + dataBR(e.data_hora) + "</span></p></div>" +
       '<div class="ev-topo-dir"><span class="ev-status ' + e.status + '">' + STATUS[e.status] + "</span>" +
         (finalizado ? "" : '<button class="btn-texto ev-editar" type="button" data-acao="editar-evento">' + ic.editar + "Editar</button>") +
@@ -161,13 +181,65 @@ async function carregar() {
 const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
 $("h").min = agora.toISOString().slice(0, 16);
 
+// ---------- Escolha da capa (usado no "Novo evento" e na janela "Editar") ----------
+function seletorCapa(p) {
+  // pronto: promessa da imagem sendo preparada. Quem salva espera por ela, para não
+  // enviar o formulário antes de a foto terminar de ser reduzida.
+  const s = { blob: null, remover: false, atual: null, pronto: Promise.resolve() };
+  const area = $(p + "-capa-area"), input = $(p + "-capa"), previa = $(p + "-capa-previa");
+  const vazia = $(p + "-capa-vazia"), tirar = $(p + "-capa-tirar"), erro = $(p + "-capa-erro");
+  const mostrar = (url) => {
+    previa.hidden = !url; vazia.hidden = !!url; tirar.hidden = !url;
+    area.classList.toggle("tem-capa", !!url);
+    if (url) previa.src = url; else previa.removeAttribute("src");
+  };
+  const usar = (arquivo) => {
+    erro.textContent = "";
+    if (!arquivo) return;
+    area.classList.add("processando");
+    s.pronto = (async () => {
+      try {
+        s.blob = await prepararCapa(arquivo);
+        s.remover = false;
+        mostrar(URL.createObjectURL(s.blob));
+      } catch (e) { erro.textContent = e.message; }
+      finally { area.classList.remove("processando"); }
+    })();
+  };
+  input.onchange = () => { usar(input.files[0]); input.value = ""; };
+  // Arrastar e soltar a imagem em cima da área
+  area.ondragover = (ev) => { ev.preventDefault(); area.classList.add("arrastando"); };
+  area.ondragleave = () => area.classList.remove("arrastando");
+  area.ondrop = (ev) => { ev.preventDefault(); area.classList.remove("arrastando"); usar(ev.dataTransfer.files[0]); };
+  tirar.onclick = () => { s.blob = null; s.remover = !!s.atual; mostrar(null); };
+  s.iniciar = (url) => { s.blob = null; s.remover = false; s.atual = url; erro.textContent = ""; mostrar(url); };
+  s.mudou = () => !!s.blob || s.remover;
+  return s;
+}
+const capaNovo = seletorCapa("nv"), capaEdicao = seletorCapa("ed");
+
+// Envia ou remove a capa do evento, conforme o que foi escolhido no seletor
+async function salvarCapa(eventoId, seletor) {
+  if (seletor.blob) await api("/eventos/" + eventoId + "/capa", { metodo: "PUT", arquivo: seletor.blob });
+  else if (seletor.remover) await api("/eventos/" + eventoId + "/capa", { metodo: "DELETE" });
+}
+
 $("novo").onsubmit = async (ev) => {
   ev.preventDefault();
   const botao = $("novo").querySelector(".btn-grande");
   botao.disabled = true; botao.classList.add("carregando");
+  await capaNovo.pronto; // espera a imagem escolhida terminar de ser preparada
   await rodar(async () => {
-    await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value } });
+    const evento = await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value } });
     $("novo").reset();
+    try {
+      await salvarCapa(evento.id, capaNovo);
+    } catch (e) {
+      await carregar(); // o evento foi criado: mostra ele na lista mesmo assim
+      throw new Error("Evento criado, mas a capa não foi enviada: " + e.message + " Tente de novo em Editar.");
+    } finally {
+      capaNovo.iniciar(null);
+    }
   }, "Evento criado como rascunho. Agora adicione os ingressos.");
   botao.disabled = false; botao.classList.remove("carregando");
 };
@@ -252,6 +324,7 @@ function abrirEdicao(id) {
   $("ed-d").value = e.descricao || "";
   $("ed-l").value = e.local;
   $("ed-h").value = paraCampoData(e.data_hora);
+  capaEdicao.iniciar(capaUrl(e));
   $("ed-msg").innerHTML = "";
   $("dlg-editar").showModal();
   $("ed-t").focus();
@@ -262,18 +335,20 @@ $("dlg-editar").onclick = (ev) => { if (ev.target === $("dlg-editar")) $("dlg-ed
 $("f-editar").onsubmit = async (ev) => {
   ev.preventDefault();
   if (!$("f-editar").reportValidity()) return;
+  await capaEdicao.pronto; // espera a imagem escolhida terminar de ser preparada
   const e = eventos[editandoEvento], mudou = {};
   const titulo = $("ed-t").value.trim(), desc = $("ed-d").value.trim(), local = $("ed-l").value.trim(), data = $("ed-h").value;
   if (titulo !== e.titulo) mudou.titulo = titulo;
   if (desc !== (e.descricao || "")) mudou.descricao = desc || null;
   if (local !== e.local) mudou.local = local;
   if (data !== paraCampoData(e.data_hora)) mudou.data_hora = data; // só valida "data no futuro" se mudar
-  if (!Object.keys(mudou).length) { $("dlg-editar").close(); return; }
+  if (!Object.keys(mudou).length && !capaEdicao.mudou()) { $("dlg-editar").close(); return; }
 
   const botao = $("ed-salvar");
   botao.disabled = true; botao.classList.add("carregando");
   try {
-    await api("/eventos/" + editandoEvento, { metodo: "PATCH", corpo: mudou });
+    if (Object.keys(mudou).length) await api("/eventos/" + editandoEvento, { metodo: "PATCH", corpo: mudou });
+    await salvarCapa(editandoEvento, capaEdicao);
     $("dlg-editar").close();
     aviso("Evento atualizado.", true);
     await carregar();

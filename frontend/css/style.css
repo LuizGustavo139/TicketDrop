@@ -453,3 +453,36 @@ a.usuario.ativo .avatar{box-shadow:0 0 0 2px var(--canhoto)}
 /* ===== Sem internet ===== */
 .aviso-offline{display:block;line-height:1.55;padding:12px 16px;margin-bottom:16px;border-radius:12px;background:#fff4d6;color:#6b5300;border-left:4px solid var(--canhoto)}
 .aviso-offline .btn-texto{color:#6b5300;text-decoration:underline;padding:2px 4px}
+
+/* ===== Capa do evento ===== */
+.rotulo{display:block;font-weight:600;font-size:.88rem;margin:0 0 6px}
+.capa-area{position:relative;display:block;overflow:hidden;border:1.5px dashed #b4bdd0;border-radius:12px;background:#fbfcfe;cursor:pointer;transition:border-color .15s,background .15s}
+.capa-area:hover,.capa-area.arrastando{border-color:var(--acento);background:#f3f5ff}
+.capa-area.tem-capa{border-style:solid}
+.capa-area.processando{opacity:.6;cursor:progress}
+.capa-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.capa-area:focus-within{outline:3px solid var(--acento);outline-offset:2px}
+.capa-vazia{display:flex;flex-direction:column;align-items:center;gap:4px;padding:20px 14px;text-align:center;color:var(--suave)}
+.capa-vazia svg{color:var(--acento);margin-bottom:2px}
+.capa-vazia b{color:var(--tinta);font-size:.92rem}
+.capa-vazia small{font-size:.8rem}
+.capa-previa{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.capa-trocar{position:absolute;right:10px;bottom:10px;padding:5px 10px;border-radius:8px;background:rgba(26,32,64,.8);color:#fff;font-size:.8rem;font-weight:600;opacity:0;transition:opacity .15s}
+.capa-area.tem-capa:hover .capa-trocar{opacity:1}
+.capa-area:not(.tem-capa) .capa-trocar{display:none}
+.capa-erro{display:block;color:var(--erro);font-size:.84rem;margin-top:4px}
+.capa-erro:empty{display:none}
+.capa-tirar{margin-top:6px;padding:4px 8px;font-size:.85rem}
+.ev-capa{display:block;width:100%;height:150px;object-fit:cover;background:#e8ebf3}
+/* Cartões da página inicial */
+.ingresso.com-capa{grid-template-columns:200px 1fr 190px}
+.ing-capa{width:100%;height:100%;min-height:120px;object-fit:cover;border-radius:10px 0 0 10px;background:#e8ebf3}
+/* Topo da página do evento com a capa por trás */
+.evp-topo.com-capa{min-height:340px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(26,32,64,.2) 0%,rgba(26,32,64,.75) 55%,rgba(26,32,64,.96) 100%),var(--capa) center/cover,var(--tinta)}
+.evp-topo.com-capa::before,.evp-topo.com-capa::after{display:none}
+.evp-topo.com-capa h1{text-shadow:0 2px 14px rgba(0,0,0,.35)}
+@media(max-width:560px){.ingresso.com-capa{grid-template-columns:1fr 140px}.ing-capa{grid-column:1/-1;height:150px;border-radius:10px 10px 0 0}.evp-topo.com-capa{min-height:260px}}
+
+/* Elementos com o atributo hidden ficam sempre escondidos, mesmo que alguma regra
+   acima defina display (ex.: .mais{display:flex} mostrava o botão "Carregar mais"). */
+[hidden]{display:none !important}

@@ -27,12 +27,13 @@ if ("serviceWorker" in navigator) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 
-async function api(caminho, { metodo = "GET", corpo } = {}) {
-  const headers = { "Content-Type": "application/json" };
+// corpo: objeto enviado como JSON. arquivo: Blob enviado como está (ex.: a imagem da capa).
+async function api(caminho, { metodo = "GET", corpo, arquivo } = {}) {
+  const headers = { "Content-Type": arquivo ? arquivo.type : "application/json" };
   if (Auth.token) headers.Authorization = "Bearer " + Auth.token;
   let r;
   try {
-    r = await fetch(API + caminho, { method: metodo, headers, body: corpo ? JSON.stringify(corpo) : undefined });
+    r = await fetch(API + caminho, { method: metodo, headers, body: arquivo || (corpo ? JSON.stringify(corpo) : undefined) });
   } catch {
     throw new Error("Não foi possível falar com a API. Se ela estava parada, pode levar cerca de 1 minuto para acordar: tente de novo em instantes.");
   }
@@ -60,6 +61,30 @@ async function api(caminho, { metodo = "GET", corpo } = {}) {
 const brl = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBR = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "long", timeStyle: "short" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Endereço completo da capa de um evento (ou null se ele não tiver capa)
+const capaUrl = (e) => (e && e.capa_url ? API + e.capa_url : null);
+
+// Reduz e comprime a imagem escolhida antes de enviar: no máximo 1600 px de largura, em JPEG.
+// Assim uma foto de celular de 5 MB vira uns 200 KB, e o envio é rápido.
+async function prepararCapa(arquivo) {
+  if (!arquivo || !arquivo.type.startsWith("image/")) throw new Error("Escolha um arquivo de imagem (JPG, PNG ou WebP).");
+  let imagem;
+  try { imagem = await createImageBitmap(arquivo); } catch { throw new Error("Não foi possível abrir essa imagem."); }
+  const escala = Math.min(1, 1600 / imagem.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(imagem.width * escala);
+  canvas.height = Math.round(imagem.height * escala);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; // PNG com fundo transparente não fica preto no JPEG
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(imagem, 0, 0, canvas.width, canvas.height);
+  for (const qualidade of [0.85, 0.75, 0.6, 0.45]) {
+    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", qualidade));
+    if (blob && blob.size <= 1.8 * 1024 * 1024) return blob;
+  }
+  throw new Error("Essa imagem é grande demais, mesmo comprimida. Tente outra.");
+}
 
 // Sem suporte a View Transitions entre páginas: usa uma animação simples de entrada.
 if (!("onpagereveal" in window)) document.documentElement.classList.add("sem-vt");
