@@ -7,9 +7,9 @@
 //   página "Meus ingressos", separados por conta, e apagados ao sair.
 //
 // Ao mudar a lista abaixo, troque a VERSAO para os aparelhos baixarem de novo.
-const VERSAO = "ingressos-v1";
+const VERSAO = "ingressos-v2";
 const QR_LIB = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
-const ARQUIVOS = ["meus-ingressos.html", "index.html", "evento.html", "conta.html", "css/style.css", "js/api.js"];
+const ARQUIVOS = ["meus-ingressos.html", "index.html", "evento.html", "conta.html", "css/style.css", "js/api.js", "img/icone.svg", "img/icone-32.png"];
 
 self.addEventListener("install", (ev) => {
   ev.waitUntil(
