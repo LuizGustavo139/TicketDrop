@@ -25,6 +25,9 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Página própria de cada evento (`evento.html?id=...`), com botões para compartilhar e enviar pelo WhatsApp
 - E-mail com os ingressos (resumo e códigos) logo depois da compra
 - Tela "Meus ingressos" com o código QR de cada ingresso, agrupados por evento e separados em "Próximos" e "Passados e cancelados"
+- "Meus ingressos" funciona **sem internet** depois de aberto uma vez (os ingressos ficam guardados no aparelho e são apagados ao sair da conta)
+- **Transferir ingresso** para outra conta pelo e-mail: o QR Code antigo deixa de valer, quem recebe ganha um novo e é avisado por e-mail
+- Página **"Minha conta"**: trocar o nome e a senha (com aviso por e-mail quando a senha muda)
 
 **Organizador**
 - Cadastro sujeito a **aprovação de um administrador** (até lá, a conta funciona como cliente)
@@ -111,6 +114,8 @@ sistema-ingresso/
     ├── js/api.js                # comunicação com a API
     ├── index.html               # lista de eventos
     ├── evento.html              # página de um evento (compra e compartilhamento)
+    ├── conta.html               # minha conta (nome e senha)
+    ├── sw.js                    # service worker: páginas disponíveis sem internet
     ├── login.html
     ├── redefinir-senha.html     # esqueci minha senha / nova senha
     ├── meus-ingressos.html
@@ -130,7 +135,8 @@ sistema-ingresso/
 | `eventos` | título, descrição, local, data, status, organizador |
 | `tipos_ingresso` | nome, preço, quantidade total e vendida |
 | `pedidos` | usuário, valor total, status |
-| `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra) |
+| `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra), `dono_id` (quem tem o ingresso agora) |
+| `transferencias` | histórico de transferências de ingresso (de quem, para quem, quando) |
 | `falhas_login` | tentativas de login erradas (e-mail, IP, horário) |
 | `redefinicoes_senha` | links de "esqueci minha senha" (hash do token, validade, uso) |
 | `verificacoes_email` | códigos de confirmação do e-mail no cadastro (hash, tentativas, validade, uso) |
@@ -254,7 +260,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 109 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 123 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -320,7 +326,10 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | PATCH / DELETE | `/eventos/{id}/tipos-ingresso/{tipo_id}` | organizador | Edita ou apaga tipo de ingresso |
 | POST | `/pedidos` | logado | Compra ingressos |
 | GET | `/pedidos/meus` | logado | Pedidos do usuário |
-| GET | `/ingressos/meus` | logado | Ingressos do usuário |
+| GET | `/ingressos/meus` | logado | Ingressos do usuário (comprados ou recebidos) |
+| POST | `/ingressos/{id}/transferir` | logado | Transfere um ingresso para outra conta pelo e-mail |
+| PATCH | `/auth/eu` | logado | Altera o nome |
+| POST | `/auth/trocar-senha` | logado | Troca a senha (exige a atual) |
 | POST | `/ingressos/validar` | organizador | Valida o QR na entrada |
 | GET | `/relatorios/eventos` | organizador | Resumo geral |
 | GET | `/relatorios/eventos/{id}` | organizador | Relatório de um evento |
