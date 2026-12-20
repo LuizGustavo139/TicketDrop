@@ -486,3 +486,41 @@ a.usuario.ativo .avatar{box-shadow:0 0 0 2px var(--canhoto)}
 /* Elementos com o atributo hidden ficam sempre escondidos, mesmo que alguma regra
    acima defina display (ex.: .mais{display:flex} mostrava o botão "Carregar mais"). */
 [hidden]{display:none !important}
+
+/* ===== Validar entrada: evento e placar ===== */
+.val-evento{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding:14px 16px;background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(26,32,64,.08)}
+.val-evento label{font-weight:700}
+.val-evento select{flex:1;min-width:240px;width:auto;padding:10px 12px;border-radius:10px;border:1.5px solid var(--linha);font-weight:600}
+.val-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.val-leitura .resultado{margin-top:0}
+.val-placar{position:sticky;top:88px;background:var(--tinta);color:#fff;border-radius:16px;padding:22px;box-shadow:0 14px 34px -14px rgba(10,14,35,.5)}
+.val-placar h2{font-size:1.1rem;color:rgba(255,255,255,.8)}
+.placar-numero{display:flex;align-items:baseline;gap:10px;margin:10px 0 12px}
+.placar-numero strong{font:700 3.4rem/1 "Bricolage Grotesque",sans-serif;color:var(--canhoto)}
+.placar-numero span{color:rgba(255,255,255,.8)}
+.placar-numero b{color:#fff}
+.placar-barra{height:10px;border-radius:10px;background:rgba(255,255,255,.14);overflow:hidden}
+.placar-barra i{display:block;height:100%;width:0;border-radius:10px;background:var(--canhoto);transition:width .5s cubic-bezier(.2,.8,.3,1)}
+.placar-faltam{margin:8px 0 0;font-size:.88rem;color:rgba(255,255,255,.7)}
+.val-placar h3{margin:20px 0 8px;font-size:.95rem;color:rgba(255,255,255,.8)}
+.placar-ultimas{list-style:none;margin:0;padding:0}
+.placar-ultimas li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1);font-size:.9rem}
+.placar-ultimas li span{color:rgba(255,255,255,.6);white-space:nowrap}
+.placar-ultimas li.vazio{color:rgba(255,255,255,.6);padding:8px 0}
+.placar-ultimas li:first-child:not(.vazio){animation:.5s ease-out entrada-nova}
+.placar-atualizado{display:block;margin-top:12px;color:rgba(255,255,255,.45);font-size:.78rem}
+@keyframes entrada-nova{from{background:rgba(255,210,63,.22)}}
+@media(max-width:860px){.val-grid{grid-template-columns:1fr}.val-placar{position:static;order:-1}}
+
+/* ===== Relatório: lista de compradores ===== */
+.compradores{margin-top:10px}
+.cp-topo{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.cp-topo span{color:var(--suave);font-size:.9rem}
+.cp-filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.cp-filtros input{flex:1;min-width:220px}
+.cp-filtros select{width:auto}
+.cp-tabela td small{display:block;color:var(--suave);font-size:.8rem;margin-top:2px}
+.cp-tabela .cp-codigo{font-family:ui-monospace,Consolas,monospace}
+.cp-tabela .badge.usado{background:#e3f5e9;color:var(--ok)}
+@media(prefers-reduced-motion:reduce){.placar-ultimas li:first-child{animation:none}.placar-barra i{transition:none}}
+.cp-tabela .badge.valido{background:#eef1f7;color:#46506e}

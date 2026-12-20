@@ -50,23 +50,75 @@ function desenhar(r) {
 }
 
 // CSV com ";" e BOM, para abrir direto no Excel em português
-function baixarCsv(r) {
-  const num = (v) => Number(v).toFixed(2).replace(".", ",");
-  const texto = (c) => (/^[=+\-@]/.test(String(c)) ? "'" + c : String(c)); // evita fórmula no Excel
-  const linhas = [["Tipo", "Preço atual", "Capacidade", "Vendidos", "Cancelados", "Validados", "Receita"]].concat(
-    r.tipos.map((t) => [texto(t.nome), num(t.preco), t.quantidade_total, t.quantidade_vendida, t.ingressos_cancelados, t.ingressos_usados, num(t.receita)])
-  );
-  const csv = linhas.map((l) => l.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(";")).join("\r\n");
+const num = (v) => Number(v).toFixed(2).replace(".", ",");
+const texto = (c) => (/^[=+\-@]/.test(String(c)) ? "'" + c : String(c)); // evita fórmula no Excel
+function salvarCsv(linhas, nomeArquivo) {
+  const csv = linhas.map((l) => l.map((c) => '"' + String(c ?? "").replace(/"/g, '""') + '"').join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
-  a.download = "relatorio-evento-" + r.evento.evento_id + ".csv";
+  a.download = nomeArquivo;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+function baixarCsv(r) {
+  salvarCsv([["Tipo", "Preço atual", "Capacidade", "Vendidos", "Cancelados", "Validados", "Receita"]].concat(
+    r.tipos.map((t) => [texto(t.nome), num(t.preco), t.quantidade_total, t.quantidade_vendida, t.ingressos_cancelados, t.ingressos_usados, num(t.receita)])
+  ), "relatorio-evento-" + r.evento.evento_id + ".csv");
+}
+
+// ---------- Lista de compradores ----------
+let compradores = [];
+const SITUACAO = { valido: "Não entrou", usado: "Entrou", cancelado: "Cancelado" };
+const dataCurta = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+function situacao(c) {
+  if (c.status === "usado") return '<span class="badge usado">Entrou' + (c.usado_em ? " às " + new Date(c.usado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "") + "</span>";
+  return '<span class="badge ' + c.status + '">' + (SITUACAO[c.status] || c.status) + "</span>";
+}
+
+function filtrarCompradores() {
+  const termo = $("cp-busca").value.trim().toLowerCase(), status = $("cp-status").value;
+  const lista = compradores.filter((c) =>
+    (!status || c.status === status) &&
+    (!termo || c.nome.toLowerCase().includes(termo) || c.email.toLowerCase().includes(termo) || c.codigo.includes(termo)));
+  $("cp-corpo").innerHTML = lista.length
+    ? lista.map((c) => "<tr><td><b>" + esc(c.nome) + "</b><small>" + esc(c.email) + (c.comprado_por ? " · recebido de " + esc(c.comprado_por) : "") + "</small></td>" +
+        "<td>" + esc(c.tipo) + '<small class="cp-codigo">' + esc(c.codigo) + "</small></td>" +
+        '<td class="num">' + brl(c.preco_pago) + "</td><td>" + dataCurta(c.comprado_em) + "</td><td>" + situacao(c) + "</td></tr>").join("")
+    : '<tr><td colspan="5" class="vazio">' + (compradores.length ? "Ninguém encontrado com esse filtro." : "Ainda não há compradores.") + "</td></tr>";
+  $("cp-contagem").textContent = lista.length === compradores.length ? compradores.length + " ingresso(s)" : lista.length + " de " + compradores.length + " ingresso(s)";
+}
+
+async function carregarCompradores() {
+  const secao = document.createElement("section");
+  secao.className = "compradores";
+  secao.innerHTML =
+    '<div class="cp-topo"><h2 class="sub">Compradores</h2><span id="cp-contagem"></span></div>' +
+    '<div class="cp-filtros"><input id="cp-busca" type="search" placeholder="Buscar por nome, e-mail ou código" aria-label="Buscar comprador">' +
+    '<select id="cp-status" aria-label="Filtrar por situação"><option value="">Todas as situações</option><option value="valido">Ainda não entraram</option><option value="usado">Entraram</option><option value="cancelado">Cancelados</option></select>' +
+    '<button class="btn sec" id="cp-csv" type="button">Baixar lista (CSV)</button></div>' +
+    '<div class="rolagem"><table class="tabela cp-tabela"><thead><tr><th>Quem tem o ingresso</th><th>Tipo</th><th class="num">Valor pago</th><th>Comprado em</th><th>Situação</th></tr></thead><tbody id="cp-corpo"><tr><td colspan="5" class="vazio">Carregando…</td></tr></tbody></table></div>';
+  $("conteudo").appendChild(secao);
+  try {
+    compradores = await api("/relatorios/eventos/" + id + "/compradores");
+    filtrarCompradores();
+  } catch (e) {
+    $("cp-corpo").innerHTML = '<tr><td colspan="5" class="vazio">' + esc(e.message) + "</td></tr>";
+  }
+  $("cp-busca").oninput = filtrarCompradores;
+  $("cp-status").onchange = filtrarCompradores;
+  $("cp-csv").onclick = () => salvarCsv(
+    [["Nome", "E-mail", "Tipo", "Código", "Valor pago", "Comprado em", "Situação", "Entrou em", "Comprado por"]].concat(
+      compradores.map((c) => [texto(c.nome), texto(c.email), texto(c.tipo), c.codigo, num(c.preco_pago), dataCurta(c.comprado_em),
+        SITUACAO[c.status] || c.status, c.usado_em ? dataCurta(c.usado_em) : "", texto(c.comprado_por || "")])),
+    "compradores-evento-" + id + ".csv");
 }
 
 if (!/^\d+$/.test(id || "")) {
   $("msg").innerHTML = '<div class="msg">Evento não informado. Volte para <a href="painel.html">Meus eventos</a>.</div>';
 } else {
-  api("/relatorios/eventos/" + id).then(desenhar).catch((e) => { $("msg").innerHTML = '<div class="msg">' + esc(e.message) + "</div>"; });
+  api("/relatorios/eventos/" + id)
+    .then((r) => { desenhar(r); carregarCompradores(); })
+    .catch((e) => { $("msg").innerHTML = '<div class="msg">' + esc(e.message) + "</div>"; });
 }
 </script></body></html>

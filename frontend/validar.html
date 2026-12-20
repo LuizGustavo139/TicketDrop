@@ -1,34 +1,73 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Validar entrada</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
-  <div class="intro"><h1>Validar entrada</h1><p>Aponte a câmera para o QR Code do ingresso, ou digite o código.</p></div>
-  <div id="resultado" aria-live="polite"></div>
-  <p><button class="btn" id="cam" type="button">Ligar câmera</button></p>
-  <div id="leitor" hidden></div>
-  <form class="busca" id="manual">
-    <input id="codigo" placeholder="Código do ingresso (cole aqui)" autocomplete="off" aria-label="Código do ingresso">
-    <button class="btn sec">Validar</button>
-  </form>
+  <div class="intro"><h1>Validar entrada</h1><p>Escolha o evento, aponte a câmera para o QR Code do ingresso ou digite o código.</p></div>
+  <div class="val-evento">
+    <label for="evento">Evento</label>
+    <select id="evento"></select>
+  </div>
+  <div id="msg" aria-live="polite"></div>
+  <div class="val-grid" id="val-grid" hidden>
+    <section class="val-leitura">
+      <div id="resultado" aria-live="assertive"></div>
+      <p><button class="btn" id="cam" type="button">Ligar câmera</button></p>
+      <div id="leitor" hidden></div>
+      <form class="busca" id="manual">
+        <input id="codigo" placeholder="Código do ingresso (cole aqui)" autocomplete="off" aria-label="Código do ingresso">
+        <button class="btn sec">Validar</button>
+      </form>
+    </section>
+    <aside class="val-placar" aria-live="polite">
+      <h2>Placar da entrada</h2>
+      <div class="placar-numero"><strong id="pl-entraram">0</strong><span>de <b id="pl-total">0</b> entraram</span></div>
+      <div class="placar-barra" role="img" id="pl-barra-rotulo"><i id="pl-barra"></i></div>
+      <p class="placar-faltam" id="pl-faltam"></p>
+      <h3>Últimas entradas</h3>
+      <ol class="placar-ultimas" id="pl-ultimas"></ol>
+      <small class="placar-atualizado" id="pl-atualizado"></small>
+    </aside>
+  </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 const u = Auth.usuario;
-if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html";
+if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html?voltar=validar.html";
 const $ = (id) => document.getElementById(id);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-let leitor = null, ocupado = false, ultimo = { codigo: "", quando: 0 };
+const hora = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+let leitor = null, ocupado = false, ultimo = { codigo: "", quando: 0 }, relogio = null;
+const eventoId = () => Number($("evento").value) || null;
 
 function mostrar(ok, titulo, linhas = []) {
   $("resultado").innerHTML = '<div class="resultado ' + (ok ? "ok" : "erro") + '"><h2>' + esc(titulo) + "</h2>" + linhas.map((l) => "<p>" + esc(l) + "</p>").join("") + "</div>";
+}
+
+function desenharPlacar(p) {
+  const pct = p.total ? Math.round((p.entraram * 100) / p.total) : 0;
+  $("pl-entraram").textContent = p.entraram;
+  $("pl-total").textContent = p.total;
+  $("pl-barra").style.width = pct + "%";
+  $("pl-barra-rotulo").setAttribute("aria-label", pct + "% entraram");
+  const faltam = p.total - p.entraram;
+  $("pl-faltam").textContent = p.total ? (faltam > 0 ? faltam + (faltam === 1 ? " ainda não entrou" : " ainda não entraram") + " (" + pct + "% já entraram)" : "Todos entraram!") : "Nenhum ingresso vendido ainda.";
+  $("pl-ultimas").innerHTML = p.ultimas.length
+    ? p.ultimas.map((e) => "<li><b>" + esc(e.nome) + "</b><span>" + esc(e.tipo) + " · " + hora(e.usado_em) + "</span></li>").join("")
+    : '<li class="vazio">Ninguém entrou ainda.</li>';
+  $("pl-atualizado").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
+}
+
+async function atualizarPlacar() {
+  if (!eventoId()) return;
+  try { desenharPlacar(await api("/relatorios/eventos/" + eventoId() + "/placar")); } catch { /* tenta de novo no próximo ciclo */ }
 }
 
 async function validar(texto) {
   const codigo = String(texto).trim();
   if (!UUID.test(codigo)) { mostrar(false, "QR Code inválido", ["Esse não é um ingresso deste sistema."]); return; }
   try {
-    const r = await api("/ingressos/validar", { metodo: "POST", corpo: { codigo_qr: codigo } });
-    const t = r.ingresso.tipo_ingresso;
-    mostrar(true, r.mensagem, [t.evento.titulo, t.nome]);
+    const r = await api("/ingressos/validar", { metodo: "POST", corpo: { codigo_qr: codigo, evento_id: eventoId() } });
+    mostrar(true, r.mensagem, [r.dono, r.ingresso.tipo_ingresso.nome]);
+    desenharPlacar(r.placar);
   } catch (e) {
     mostrar(false, "Entrada negada", [e.message]);
   }
@@ -70,5 +109,42 @@ $("manual").onsubmit = async (ev) => {
   ev.preventDefault();
   await validar($("codigo").value);
   $("codigo").value = "";
+  $("codigo").focus();
 };
+
+$("evento").onchange = () => {
+  localStorage.setItem("validar:evento", $("evento").value);
+  $("resultado").innerHTML = "";
+  atualizarPlacar();
+};
+
+// Placar se atualiza sozinho (útil quando há mais de uma portaria validando)
+function ligarRelogio() {
+  clearInterval(relogio);
+  relogio = setInterval(() => { if (!document.hidden) atualizarPlacar(); }, 15000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) atualizarPlacar(); });
+
+(async () => {
+  try {
+    const lista = (await api("/eventos/meus")).filter((e) => e.status === "publicado" || e.status === "encerrado");
+    if (!lista.length) {
+      $("msg").innerHTML = '<div class="ev-vazio"><b>Nenhum evento para validar</b>Publique um evento em <a href="painel.html">Meus eventos</a> para validar as entradas aqui.</div>';
+      document.querySelector(".val-evento").hidden = true;
+      return;
+    }
+    // O evento mais perto de agora vem primeiro (normalmente o de hoje)
+    const distancia = (e) => Math.abs(new Date(e.data_hora) - Date.now());
+    lista.sort((a, b) => distancia(a) - distancia(b));
+    $("evento").innerHTML = lista.map((e) =>
+      '<option value="' + e.id + '">' + esc(e.titulo) + " — " + dataBR(e.data_hora) + (e.status === "encerrado" ? " (encerrado)" : "") + "</option>").join("");
+    const salvo = localStorage.getItem("validar:evento");
+    if (salvo && lista.some((e) => String(e.id) === salvo)) $("evento").value = salvo;
+    $("val-grid").hidden = false;
+    await atualizarPlacar();
+    ligarRelogio();
+  } catch (e) {
+    $("msg").innerHTML = '<div class="msg">' + esc(e.message) + "</div>";
+  }
+})();
 </script></body></html>
