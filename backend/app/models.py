@@ -90,6 +90,8 @@ class Ingresso(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     pedido_id: Mapped[int] = mapped_column(ForeignKey("pedidos.id"))
     tipo_ingresso_id: Mapped[int] = mapped_column(ForeignKey("tipos_ingresso.id"))
+    # Quem tem o ingresso agora: começa como quem comprou e muda numa transferência
+    dono_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     # O código do QR Code. É gerado aqui no Python (uuid4); o banco também aceita UUID.
     codigo_qr: Mapped[uuid.UUID] = mapped_column(
         Uuid, default=uuid.uuid4, unique=True
@@ -135,4 +137,15 @@ class VerificacaoEmail(Base):
     tentativas: Mapped[int] = mapped_column(server_default="0")
     expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     usado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Transferencia(Base):
+    """Histórico: quem passou cada ingresso para quem."""
+    __tablename__ = "transferencias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ingresso_id: Mapped[int] = mapped_column(ForeignKey("ingressos.id"))
+    de_usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    para_usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))

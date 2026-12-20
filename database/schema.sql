@@ -95,10 +95,13 @@ CREATE TABLE ingressos (
   usado_em          TIMESTAMPTZ,
   -- Preço no momento da compra (o relatório usa este valor, não o preço atual)
   preco_pago        NUMERIC(10,2) NOT NULL
-                    CONSTRAINT ingressos_preco_pago_check CHECK (preco_pago >= 0)
+                    CONSTRAINT ingressos_preco_pago_check CHECK (preco_pago >= 0),
+  -- Quem tem o ingresso agora (começa como quem comprou; muda numa transferência)
+  dono_id           INT NOT NULL REFERENCES usuarios(id)
 );
 
 CREATE INDEX idx_ingressos_pedido ON ingressos (pedido_id);
+CREATE INDEX idx_ingressos_dono ON ingressos (dono_id);
 
 -- -----------------------------------------------------
 -- Tentativas de login erradas (contra força bruta)
@@ -142,3 +145,16 @@ CREATE TABLE verificacoes_email (
 );
 
 CREATE INDEX idx_verificacoes_email ON verificacoes_email (email, criado_em);
+
+-- -----------------------------------------------------
+-- Histórico de transferências de ingresso entre contas
+-- -----------------------------------------------------
+CREATE TABLE transferencias (
+  id              INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  ingresso_id     INT NOT NULL REFERENCES ingressos(id),
+  de_usuario_id   INT NOT NULL REFERENCES usuarios(id),
+  para_usuario_id INT NOT NULL REFERENCES usuarios(id),
+  criado_em       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_transferencias_ingresso ON transferencias (ingresso_id);

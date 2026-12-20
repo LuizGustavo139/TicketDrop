@@ -66,6 +66,21 @@ class RedefinirSenha(BaseModel):
     nova_senha: str = Field(min_length=8, max_length=64, description="De 8 a 64 caracteres")
 
 
+class AtualizarConta(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    nome: str = Field(min_length=2, max_length=100, examples=["Mary Silva"])
+
+
+class TrocarSenha(BaseModel):
+    senha_atual: str = Field(min_length=1, max_length=64)
+    nova_senha: str = Field(min_length=8, max_length=64, description="De 8 a 64 caracteres")
+
+
+class TransferirIngresso(BaseModel):
+    email: EmailStr = Field(description="E-mail da conta que vai receber o ingresso", examples=["amiga@email.com"])
+
+
 class Mensagem(BaseModel):
     mensagem: str
 

@@ -77,7 +77,7 @@ from app.routers.auth import enviar_codigo_verificacao as ENVIAR_CODIGO_REAL  # 
 from app.routers.pedidos import enviar_ingressos as ENVIAR_INGRESSOS_REAL  # noqa: E402
 
 TABELAS = [
-    "ingressos", "pedidos", "tipos_ingresso", "eventos",
+    "transferencias", "ingressos", "pedidos", "tipos_ingresso", "eventos",
     "redefinicoes_senha", "falhas_login", "verificacoes_email", "usuarios",
 ]
 SENHA = "senha-de-teste-123"

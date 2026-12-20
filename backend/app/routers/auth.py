@@ -13,12 +13,14 @@ from app.database import get_db
 from app.deps import get_usuario_atual
 from app.models import FalhaLogin, RedefinicaoSenha, Usuario, VerificacaoEmail
 from app.schemas import (
+    AtualizarConta,
     CodigoEnviado,
     EsqueciSenha,
     Mensagem,
     PedirCodigo,
     RedefinirSenha,
     Token,
+    TrocarSenha,
     UsuarioCadastro,
     UsuarioLogin,
     UsuarioResposta,
@@ -304,6 +306,86 @@ def login(dados: UsuarioLogin, request: Request, db: Session = Depends(get_db)):
 )
 def meus_dados(usuario: Usuario = Depends(get_usuario_atual)):
     return usuario
+
+
+# --------------------------------------------------------------- minha conta
+@router.patch(
+    "/eu",
+    response_model=UsuarioResposta,
+    summary="Alterar meu nome",
+    description="Por enquanto só o nome pode ser alterado (o e-mail é confirmado no cadastro).",
+    responses={401: {"description": "Token inválido ou expirado"}},
+)
+def atualizar_meus_dados(
+    dados: AtualizarConta,
+    usuario: Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    usuario.nome = dados.nome
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+def avisar_troca_senha(email: str, nome: str) -> None:
+    """Aviso de segurança: se não foi a pessoa, ela sabe que precisa agir."""
+    try:
+        correio.enviar_email(
+            para=email,
+            assunto="Sua senha foi alterada",
+            texto=(
+                f"Olá, {nome}!\n\nA senha da sua conta no Ingressos acabou de ser alterada.\n\n"
+                "Se foi você, está tudo certo. Se não foi, use \"Esqueci minha senha\" na tela de "
+                "login para criar uma nova agora mesmo."
+            ),
+            html=correio.html_simples(
+                "Sua senha foi alterada",
+                [f"Olá, {html.escape(nome)}! A senha da sua conta no Ingressos acabou de ser alterada."],
+                "",
+                ["Se foi você, está tudo certo. Se não foi, use <b>Esqueci minha senha</b> na tela de "
+                 "login para criar uma nova agora mesmo."],
+            ),
+        )
+    except correio.FalhaEnvio:
+        pass
+
+
+@router.post(
+    "/trocar-senha",
+    response_model=Token,
+    summary="Trocar minha senha",
+    description=(
+        "Exige a senha atual. Todos os logins abertos com a senha antiga são encerrados, "
+        "e a resposta traz um token novo para continuar logado. Um e-mail avisa a troca. "
+        "Senhas atuais erradas contam no mesmo bloqueio do login."
+    ),
+    responses={
+        400: {"description": "Senha atual incorreta, ou nova senha igual à atual"},
+        429: {"description": "Muitas tentativas erradas"},
+    },
+)
+def trocar_senha(
+    dados: TrocarSenha,
+    request: Request,
+    background: BackgroundTasks,
+    usuario: Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    ip = _ip(request)
+    _checar_bloqueio(db, usuario.email, ip)
+    if not verificar_senha(dados.senha_atual, usuario.senha_hash):
+        db.add(FalhaLogin(email=usuario.email, ip=ip, criado_em=_agora()))
+        db.commit()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Senha atual incorreta")
+    if verificar_senha(dados.nova_senha, usuario.senha_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A nova senha precisa ser diferente da atual")
+
+    usuario.senha_hash = gerar_hash(dados.nova_senha)
+    usuario.senha_alterada_em = _agora()  # encerra os logins com a senha antiga
+    db.execute(delete(FalhaLogin).where(FalhaLogin.email == usuario.email))
+    db.commit()
+    background.add_task(avisar_troca_senha, usuario.email, usuario.nome)
+    return Token(access_token=criar_token(usuario.id))
 
 
 # ---------------------------------------------------- esqueci minha senha

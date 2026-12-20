@@ -119,7 +119,7 @@ def _cancelar_ingressos(db: Session, evento: Evento) -> list[tuple]:
         select(Usuario.email, Usuario.nome, func.count(Ingresso.id), func.sum(Ingresso.preco_pago))
         .select_from(Ingresso)
         .join(Pedido, Ingresso.pedido_id == Pedido.id)
-        .join(Usuario, Pedido.usuario_id == Usuario.id)
+        .join(Usuario, Ingresso.dono_id == Usuario.id)  # avisa quem tem o ingresso agora
         .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
         .where(TipoIngresso.evento_id == evento.id, Ingresso.status == "valido", Pedido.status == "pago")
         .group_by(Usuario.id, Usuario.email, Usuario.nome)

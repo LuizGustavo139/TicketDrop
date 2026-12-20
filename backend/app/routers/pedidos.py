@@ -127,7 +127,9 @@ def criar_pedido(
             qtd = quantidades[tipo.id]
             tipo.quantidade_vendida += qtd
             for _ in range(qtd):
-                pedido.ingressos.append(Ingresso(tipo_ingresso_id=tipo.id, preco_pago=tipo.preco))
+                pedido.ingressos.append(
+                    Ingresso(tipo_ingresso_id=tipo.id, preco_pago=tipo.preco, dono_id=usuario.id)
+                )
 
         db.commit()
     except Exception:
@@ -224,7 +226,7 @@ def _conferir_limite_por_pessoa(db: Session, usuario: Usuario, tipos, quantidade
             .join(Pedido, Ingresso.pedido_id == Pedido.id)
             .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
             .where(
-                Pedido.usuario_id == usuario.id,
+                Ingresso.dono_id == usuario.id,  # ingressos que a pessoa TEM (inclui recebidos)
                 Pedido.status == "pago",
                 Ingresso.status != "cancelado",
                 TipoIngresso.evento_id.in_(pedindo),
