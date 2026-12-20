@@ -34,6 +34,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Criação de eventos (nascem como `rascunho`)
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade, direto no painel (a quantidade não pode ficar abaixo do já vendido)
 - Edição do evento (nome, descrição, local e data) numa janela no painel
+- **Imagem de capa** do evento: escolhida ao criar ou na edição (também em eventos já publicados), reduzida no navegador antes do envio e exibida na lista e na página do evento
 - Publicação, cancelamento e exclusão de eventos
 - Eventos encerrados e cancelados ficam num bloco separado no painel
 - Validação de ingressos na entrada
@@ -116,6 +117,7 @@ sistema-ingresso/
     ├── evento.html              # página de um evento (compra e compartilhamento)
     ├── conta.html               # minha conta (nome e senha)
     ├── sw.js                    # service worker: páginas disponíveis sem internet
+    ├── img/                     # ícone do site (favicon)
     ├── login.html
     ├── redefinir-senha.html     # esqueci minha senha / nova senha
     ├── meus-ingressos.html
@@ -137,6 +139,7 @@ sistema-ingresso/
 | `pedidos` | usuário, valor total, status |
 | `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra), `dono_id` (quem tem o ingresso agora) |
 | `transferencias` | histórico de transferências de ingresso (de quem, para quem, quando) |
+| `capas_evento` | imagem de capa de cada evento (formato e conteúdo) |
 | `falhas_login` | tentativas de login erradas (e-mail, IP, horário) |
 | `redefinicoes_senha` | links de "esqueci minha senha" (hash do token, validade, uso) |
 | `verificacoes_email` | códigos de confirmação do e-mail no cadastro (hash, tentativas, validade, uso) |
@@ -260,7 +263,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 123 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 133 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -323,6 +326,8 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | PATCH | `/eventos/{id}` | organizador | Edita ou publica (`{"status": "publicado"}`) |
 | DELETE | `/eventos/{id}` | organizador | Apaga evento sem vendas |
 | POST | `/eventos/{id}/tipos-ingresso` | organizador | Cria tipo de ingresso |
+| PUT / DELETE | `/eventos/{id}/capa` | organizador | Envia/troca ou remove a capa (JPEG, PNG ou WebP, até 2 MB) |
+| GET | `/eventos/{id}/capa` | público | Imagem de capa do evento |
 | PATCH / DELETE | `/eventos/{id}/tipos-ingresso/{tipo_id}` | organizador | Edita ou apaga tipo de ingresso |
 | POST | `/pedidos` | logado | Compra ingressos |
 | GET | `/pedidos/meus` | logado | Pedidos do usuário |
