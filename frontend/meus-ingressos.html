@@ -1,14 +1,40 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Meus ingressos</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
-  <div class="intro"><h1>Meus ingressos</h1><p>Apresente o QR Code na entrada do evento.</p></div>
-  <div id="msg"></div>
+  <div class="intro"><h1>Meus ingressos</h1><p>Apresente o QR Code na entrada do evento. Depois de abrir esta página uma vez, ela funciona até sem internet.</p></div>
+  <div id="msg" aria-live="polite"></div>
   <div id="lista"></div>
 </main>
+
+<dialog id="dlg-transferir" class="dlg-editar" aria-labelledby="tr-titulo">
+  <form id="f-transferir" novalidate>
+    <div class="fe-topo">
+      <span class="fe-icone" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h14M13 6l6 6-6 6"/></svg></span>
+      <div><h2 id="tr-titulo">Transferir ingresso</h2><p id="tr-ingresso"></p></div>
+    </div>
+    <div id="tr-msg" aria-live="polite"></div>
+    <div class="campo"><label for="tr-email">E-mail de quem vai receber</label><input id="tr-email" type="email" required placeholder="amiga@email.com" autocomplete="off"></div>
+    <ul class="tr-regras">
+      <li>A pessoa precisa ter conta no Ingressos com esse e-mail.</li>
+      <li>O QR Code atual deixa de valer e ela recebe um novo, além de um e-mail avisando.</li>
+      <li>Não dá para desfazer: só ela poderá transferir de volta.</li>
+    </ul>
+    <div class="dlg-acoes"><button class="btn sec" type="button" id="tr-cancelar">Cancelar</button><button class="btn" id="tr-enviar">Transferir</button></div>
+  </form>
+</dialog>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-if (!Auth.token) location.href = "login.html";
-const lista = document.getElementById("lista");
+if (!Auth.token) location.href = "login.html?voltar=meus-ingressos.html";
+const $ = (id) => document.getElementById(id);
+const lista = $("lista");
+const CHAVE = "ingressos:" + (Auth.usuario ? Auth.usuario.id : "");
+let semInternet = false;
+let ingressos = [];
+
+// Próximo = ainda vai acontecer (ou está acontecendo) e não foi cancelado nem encerrado
+const ehProximo = (e) => e.status === "publicado" && new Date(e.data_hora).getTime() + 12 * 3600e3 > Date.now();
+const transferivel = (i) => i.status === "valido" && i.tipo_ingresso.evento.status === "publicado" && new Date(i.tipo_ingresso.evento.data_hora) > new Date();
 
 function bilhete(i) {
   const t = i.tipo_ingresso, e = t.evento, usado = i.status === "usado";
@@ -23,6 +49,8 @@ function bilhete(i) {
     "<h3>" + esc(t.nome) + "</h3>" +
     '<p class="meta">' + brl(i.preco_pago ?? t.preco) + "</p>" +
     (usado && i.usado_em ? '<p class="meta">Utilizado em ' + dataBR(i.usado_em) + "</p>" : "") +
+    (!semInternet && transferivel(i) ? '<button class="btn-texto bilhete-transferir" type="button" data-transferir="' + i.id + '">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Transferir</button>' : "") +
     '</div><div class="canhoto"><div class="qr" data-qr="' + esc(i.codigo_qr) + '"></div><span class="codigo">' + esc(i.codigo_qr.slice(0, 8)) + "…</span></div></article>";
 }
 
@@ -36,39 +64,87 @@ function grupo(g) {
     '<div class="lista">' + g.ingressos.map(bilhete).join("") + "</div></section>";
 }
 
-// Próximo = ainda vai acontecer (ou está acontecendo) e não foi cancelado nem encerrado
-const ehProximo = (e) => e.status === "publicado" && new Date(e.data_hora).getTime() + 12 * 3600e3 > Date.now();
+function desenhar() {
+  if (!ingressos.length) {
+    lista.innerHTML = '<p class="vazio">Você ainda não tem ingressos. <a href="index.html">Ver eventos</a></p>';
+    return;
+  }
+  const grupos = new Map();
+  for (const i of ingressos) {
+    const e = i.tipo_ingresso.evento;
+    if (!grupos.has(e.id)) grupos.set(e.id, { evento: e, ingressos: [] });
+    grupos.get(e.id).ingressos.push(i);
+  }
+  const quando = (g) => new Date(g.evento.data_hora).getTime();
+  const proximos = [...grupos.values()].filter((g) => ehProximo(g.evento)).sort((a, b) => quando(a) - quando(b));
+  const passados = [...grupos.values()].filter((g) => !ehProximo(g.evento)).sort((a, b) => quando(b) - quando(a));
 
-async function carregar() {
-  try {
-    const ingressos = await api("/ingressos/meus");
-    if (!ingressos.length) {
-      lista.innerHTML = '<p class="vazio">Você ainda não comprou nenhum ingresso. <a href="index.html">Ver eventos</a></p>';
-      return;
-    }
-    const grupos = new Map();
-    for (const i of ingressos) {
-      const e = i.tipo_ingresso.evento;
-      if (!grupos.has(e.id)) grupos.set(e.id, { evento: e, ingressos: [] });
-      grupos.get(e.id).ingressos.push(i);
-    }
-    const quando = (g) => new Date(g.evento.data_hora).getTime();
-    const proximos = [...grupos.values()].filter((g) => ehProximo(g.evento)).sort((a, b) => quando(a) - quando(b));
-    const passados = [...grupos.values()].filter((g) => !ehProximo(g.evento)).sort((a, b) => quando(b) - quando(a));
-
-    lista.innerHTML =
-      '<h2 class="sub">Próximos</h2>' +
-      (proximos.length ? proximos.map(grupo).join("") : '<p class="vazio">Nenhum evento pela frente. <a href="index.html">Ver eventos</a></p>') +
-      (passados.length
-        ? '<details class="ev-finalizados mi-passados"><summary>Passados e cancelados <span>' + passados.length + "</span></summary>" + passados.map(grupo).join("") + "</details>"
-        : "");
-    // O QR Code só pode ser desenhado depois que os elementos estão na página
+  lista.innerHTML =
+    '<h2 class="sub">Próximos</h2>' +
+    (proximos.length ? proximos.map(grupo).join("") : '<p class="vazio">Nenhum evento pela frente. <a href="index.html">Ver eventos</a></p>') +
+    (passados.length
+      ? '<details class="ev-finalizados mi-passados"><summary>Passados e cancelados <span>' + passados.length + "</span></summary>" + passados.map(grupo).join("") + "</details>"
+      : "");
+  // O QR Code só pode ser desenhado depois que os elementos estão na página
+  if (window.QRCode) {
     lista.querySelectorAll("[data-qr]").forEach((el) => {
       new QRCode(el, { text: el.dataset.qr, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
     });
-  } catch (err) {
-    document.getElementById("msg").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
   }
 }
+
+async function carregar() {
+  try {
+    ingressos = await api("/ingressos/meus");
+    semInternet = false;
+    $("msg").innerHTML = "";
+    // Guarda no aparelho para mostrar sem internet (apagado ao sair da conta)
+    localStorage.setItem(CHAVE, JSON.stringify({ salvo_em: Date.now(), ingressos }));
+  } catch (err) {
+    const salvo = JSON.parse(localStorage.getItem(CHAVE) || "null");
+    if (err.status || !salvo) {
+      $("msg").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
+      return;
+    }
+    // Sem conexão: usa a cópia guardada
+    semInternet = true;
+    ingressos = salvo.ingressos;
+    $("msg").innerHTML = '<div class="aviso-offline" role="status"><b>Sem conexão.</b> Mostrando os ingressos salvos neste aparelho em ' +
+      dataBR(new Date(salvo.salvo_em).toISOString()) + '. Os QR Codes continuam valendo. <button class="btn-texto" type="button" id="tentar">Tentar de novo</button></div>';
+    $("tentar").onclick = carregar;
+  }
+  desenhar();
+}
+
+// ---------- Transferir ----------
+let transferindo = null;
+lista.onclick = (ev) => {
+  const b = ev.target.closest("[data-transferir]"); if (!b) return;
+  transferindo = ingressos.find((i) => String(i.id) === b.dataset.transferir);
+  const t = transferindo.tipo_ingresso;
+  $("tr-ingresso").textContent = t.nome + " · " + t.evento.titulo + " · " + dataBR(t.evento.data_hora);
+  $("tr-email").value = ""; $("tr-msg").innerHTML = "";
+  $("dlg-transferir").showModal();
+  $("tr-email").focus();
+};
+$("tr-cancelar").onclick = () => $("dlg-transferir").close();
+$("dlg-transferir").onclick = (ev) => { if (ev.target === $("dlg-transferir")) $("dlg-transferir").close(); };
+$("f-transferir").onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (!$("f-transferir").reportValidity()) return;
+  const botao = $("tr-enviar"), email = $("tr-email").value.trim();
+  botao.disabled = true; botao.classList.add("carregando");
+  try {
+    await api("/ingressos/" + transferindo.id + "/transferir", { metodo: "POST", corpo: { email } });
+    $("dlg-transferir").close();
+    await carregar();
+    $("msg").innerHTML = '<div class="msg ok" role="status">Ingresso transferido para ' + esc(email) + ". A pessoa recebeu um e-mail avisando.</div>";
+  } catch (err) {
+    $("tr-msg").innerHTML = '<div class="msg" role="alert">' + esc(err.message) + "</div>";
+  } finally {
+    botao.disabled = false; botao.classList.remove("carregando");
+  }
+};
+
 carregar();
 </script></body></html>

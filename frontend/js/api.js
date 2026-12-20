@@ -16,9 +16,16 @@ const Auth = {
   sair() {
     localStorage.removeItem("token");
     localStorage.removeItem("usuario");
+    // Apaga os ingressos guardados para uso sem internet (o aparelho pode ser de outra pessoa)
+    Object.keys(localStorage).filter((k) => k.startsWith("ingressos:")).forEach((k) => localStorage.removeItem(k));
     location.href = "index.html";
   },
 };
+
+// Guarda as páginas no aparelho para "Meus ingressos" abrir mesmo sem internet (veja sw.js)
+if ("serviceWorker" in navigator) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
 
 async function api(caminho, { metodo = "GET", corpo } = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -69,7 +76,7 @@ function montarNav() {
     (u && u.tipo === "organizador" ? link("painel.html", "Meus eventos") + link("validar.html", "Validar entrada") : "") +
     (u && u.tipo === "admin" ? link("admin.html", "Aprovações") : "");
   const conta = u
-    ? `<span class="usuario" title="${esc(u.nome)}"><span class="avatar" aria-hidden="true">${esc(String(u.nome || "?").trim().charAt(0).toUpperCase())}</span><span class="nome">${esc(u.nome)}</span></span><button id="sair" class="sair" type="button">Sair</button>`
+    ? `<a class="usuario${atual === "conta.html" ? " ativo" : ""}" href="conta.html" title="Minha conta"><span class="avatar" aria-hidden="true">${esc(String(u.nome || "?").trim().charAt(0).toUpperCase())}</span><span class="nome">${esc(u.nome)}</span></a><button id="sair" class="sair" type="button">Sair</button>`
     : '<a class="entrar" href="login.html">Entrar</a>';
   document.getElementById("nav").innerHTML =
     `<div class="nav-links">${links}</div><div class="nav-conta">${conta}</div>`;
