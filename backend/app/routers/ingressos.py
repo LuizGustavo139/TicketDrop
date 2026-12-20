@@ -12,6 +12,7 @@ from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_atual
 from app.models import Ingresso, Pedido, TipoIngresso, Transferencia, Usuario
 from app.routers.pedidos import MAX_POR_PESSOA
+from app.routers.relatorios import calcular_placar
 from app.schemas import IngressoDetalhe, TransferirIngresso, ValidacaoResposta, ValidarIngresso
 from app.utils import com_fuso, formatar_data_br
 
@@ -42,7 +43,7 @@ def listar_meus_ingressos(
     responses={
         403: {"description": "Não é organizador, ou o evento é de outro organizador"},
         404: {"description": "QR Code inválido"},
-        409: {"description": "Ingresso já usado ou cancelado, ou evento cancelado"},
+        409: {"description": "Ingresso já usado ou cancelado, evento cancelado, ou ingresso de outro evento"},
     },
 )
 def validar_ingresso(
@@ -66,13 +67,16 @@ def validar_ingresso(
         evento = ingresso.tipo_ingresso.evento
         if evento.organizador_id != organizador.id:
             raise HTTPException(403, "Esse ingresso é de um evento de outro organizador")
+        if dados.evento_id is not None and evento.id != dados.evento_id:
+            raise HTTPException(409, f"Este ingresso é de outro evento: {evento.titulo}")
         if evento.status == "cancelado":
             raise HTTPException(409, "O evento foi cancelado")
         if ingresso.status == "cancelado":
             raise HTTPException(409, "Ingresso cancelado")
         if ingresso.status == "usado":
             quando = formatar_data_br(ingresso.usado_em) if ingresso.usado_em else ""
-            raise HTTPException(409, f"Ingresso já utilizado em {quando}".strip())
+            dono = db.get(Usuario, ingresso.dono_id)
+            raise HTTPException(409, f"Ingresso já utilizado em {quando} ({dono.nome})".replace("em  (", "("))
 
         ingresso.status = "usado"
         ingresso.usado_em = datetime.now(timezone.utc)
@@ -87,7 +91,13 @@ def validar_ingresso(
         .options(_CARREGAR_TUDO)
         .execution_options(populate_existing=True)
     )
-    return ValidacaoResposta(mensagem="Entrada liberada", ingresso=ingresso)
+    dono = db.get(Usuario, ingresso.dono_id)
+    return ValidacaoResposta(
+        mensagem="Entrada liberada",
+        dono=dono.nome,
+        ingresso=ingresso,
+        placar=calcular_placar(db, ingresso.tipo_ingresso.evento),
+    )
 
 
 # ------------------------------------------------------------ transferência

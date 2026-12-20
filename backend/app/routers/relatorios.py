@@ -3,12 +3,15 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import case, func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.database import get_db
 from app.deps import exigir_organizador
 from app.models import Evento, Ingresso, Pedido, TipoIngresso, Usuario
 from app.schemas import (
+    Comprador,
+    EntradaRecente,
+    Placar,
     RelatorioEvento,
     RelatorioGeral,
     RelatorioTipo,
@@ -184,3 +187,99 @@ def relatorio_evento(
             for dia, (q, r) in sorted(por_dia.items())
         ],
     )
+
+
+# ------------------------------------------------------- placar e compradores
+def _evento_do_organizador(db: Session, evento_id: int, usuario: Usuario) -> Evento:
+    evento = db.get(Evento, evento_id)
+    if evento is None:
+        raise HTTPException(404, "Evento não encontrado")
+    if evento.organizador_id != usuario.id:
+        raise HTTPException(403, "Esse evento pertence a outro organizador")
+    return evento
+
+
+def calcular_placar(db: Session, evento: Evento, ultimas: int = 8) -> Placar:
+    """Quantos entraram, de quantos vendidos (sem cancelados), e as últimas entradas."""
+    entraram, total = db.execute(
+        select(_USADOS, _VENDIDOS)
+        .select_from(Ingresso)
+        .join(Pedido, Ingresso.pedido_id == Pedido.id)
+        .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
+        .where(TipoIngresso.evento_id == evento.id, Pedido.status == "pago")
+    ).one()
+    recentes = db.execute(
+        select(Usuario.nome, TipoIngresso.nome, Ingresso.usado_em)
+        .select_from(Ingresso)
+        .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
+        .join(Usuario, Ingresso.dono_id == Usuario.id)
+        .where(TipoIngresso.evento_id == evento.id, Ingresso.status == "usado")
+        .order_by(Ingresso.usado_em.desc())
+        .limit(ultimas)
+    ).all()
+    return Placar(
+        evento_id=evento.id,
+        titulo=evento.titulo,
+        entraram=int(entraram),
+        total=int(total),
+        ultimas=[EntradaRecente(nome=n, tipo=t, usado_em=u) for n, t, u in recentes],
+    )
+
+
+@router.get(
+    "/eventos/{evento_id}/placar",
+    response_model=Placar,
+    summary="Placar da entrada",
+    description="Quantas pessoas já entraram, de quantos ingressos vendidos, e as últimas entradas.",
+    responses={403: {"description": "Evento de outro organizador"}, 404: {"description": "Evento não encontrado"}},
+)
+def placar(
+    evento_id: int,
+    usuario: Usuario = Depends(exigir_organizador),
+    db: Session = Depends(get_db),
+):
+    return calcular_placar(db, _evento_do_organizador(db, evento_id, usuario))
+
+
+@router.get(
+    "/eventos/{evento_id}/compradores",
+    response_model=list[Comprador],
+    summary="Lista de compradores",
+    description=(
+        "Um item por ingresso: quem tem o ingresso agora (nome e e-mail), tipo, valor pago, "
+        "data da compra e situação. Se o ingresso foi transferido, `comprado_por` diz quem comprou."
+    ),
+    responses={403: {"description": "Evento de outro organizador"}, 404: {"description": "Evento não encontrado"}},
+)
+def compradores(
+    evento_id: int,
+    usuario: Usuario = Depends(exigir_organizador),
+    db: Session = Depends(get_db),
+):
+    evento = _evento_do_organizador(db, evento_id, usuario)
+    dono = aliased(Usuario)
+    comprador = aliased(Usuario)
+    linhas = db.execute(
+        select(Ingresso, TipoIngresso.nome, Pedido.criado_em, dono.nome, dono.email, comprador.id, comprador.nome)
+        .join(Pedido, Ingresso.pedido_id == Pedido.id)
+        .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
+        .join(dono, Ingresso.dono_id == dono.id)
+        .join(comprador, Pedido.usuario_id == comprador.id)
+        .where(TipoIngresso.evento_id == evento.id, Pedido.status == "pago")
+        .order_by(func.lower(dono.nome), Ingresso.id)
+    ).all()
+    return [
+        Comprador(
+            ingresso_id=ing.id,
+            codigo=str(ing.codigo_qr)[:8],
+            tipo=tipo,
+            preco_pago=ing.preco_pago,
+            status=ing.status,
+            usado_em=ing.usado_em,
+            comprado_em=comprado_em,
+            nome=nome,
+            email=email,
+            comprado_por=nome_comprador if id_comprador != ing.dono_id else None,
+        )
+        for ing, tipo, comprado_em, nome, email, id_comprador, nome_comprador in linhas
+    ]

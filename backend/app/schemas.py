@@ -208,11 +208,44 @@ class PedidoResposta(BaseModel):
 
 class ValidarIngresso(BaseModel):
     codigo_qr: UUID = Field(description="Código lido do QR Code do ingresso", examples=["cc86d473-37d5-4ca0-a2b0-33ebf6679272"])
+    evento_id: int | None = Field(
+        default=None,
+        description="Evento que está sendo validado na portaria. Se informado, ingressos de outros eventos são recusados.",
+    )
+
+
+class EntradaRecente(BaseModel):
+    nome: str = Field(description="Nome de quem tem o ingresso")
+    tipo: str
+    usado_em: datetime
+
+
+class Placar(BaseModel):
+    evento_id: int
+    titulo: str
+    entraram: int = Field(description="Ingressos já validados na entrada")
+    total: int = Field(description="Ingressos vendidos e não cancelados")
+    ultimas: list[EntradaRecente] = Field(default=[], description="Últimas entradas, da mais recente para a mais antiga")
 
 
 class ValidacaoResposta(BaseModel):
     mensagem: str
+    dono: str = Field(description="Nome de quem tem o ingresso (para conferir na portaria)")
     ingresso: IngressoDetalhe
+    placar: Placar
+
+
+class Comprador(BaseModel):
+    ingresso_id: int
+    codigo: str = Field(description="Começo do código do QR (para conferir)")
+    tipo: str
+    preco_pago: Decimal
+    status: str
+    usado_em: datetime | None
+    comprado_em: datetime
+    nome: str = Field(description="Quem tem o ingresso agora")
+    email: str
+    comprado_por: str | None = Field(default=None, description="Quem comprou, se o ingresso foi transferido")
 
 
 # ---------------------------------------------------------------- Relatórios
