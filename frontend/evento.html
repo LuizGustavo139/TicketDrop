@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Evento</title><script src="js/api.js"></script></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ingressos"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Evento</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
   <p class="voltar-link"><a href="index.html">← Todos os eventos</a></p>
@@ -14,7 +14,7 @@ const ic = {
   compartilhar: svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
   whatsapp: svg('<path d="M3 21l1.6-4.7A8.5 8.5 0 1 1 8 19.6L3 21z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-1 .8a4 4 0 0 1-2.1-2.1l.8-1-1-2L9 9.5z"/>'),
 };
-let evento = null;
+let evento = null, nomesCategoria = {};
 
 function situacao(e) {
   const passou = new Date(e.data_hora) <= new Date();
@@ -51,6 +51,7 @@ function desenhar(aviso = "") {
       (capaUrl(e)
         ? '<header class="evp-topo com-capa" style="--capa:url(&quot;' + esc(capaUrl(e)) + '&quot;)">'
         : '<header class="evp-topo">') +
+        (e.categoria && nomesCategoria[e.categoria] ? '<a class="tag-categoria clara" href="index.html?categoria=' + e.categoria + '">' + esc(nomesCategoria[e.categoria]) + "</a>" : "") +
         "<h1>" + esc(e.titulo) + "</h1>" +
         '<div class="evp-meta"><span>' + ic.data + dataBR(e.data_hora) + "</span><span>" + ic.local + esc(e.local) + "</span></div>" +
         '<div class="evp-compartilhar">' +
@@ -127,6 +128,7 @@ $("evento").onclick = async (ev) => {
 async function carregar() {
   if (!id) { naoEncontrado(); return; }
   try {
+    try { nomesCategoria = await categorias(); } catch { /* sem a etiqueta de categoria */ }
     evento = await api("/eventos/" + id);
     desenhar();
   } catch (err) {

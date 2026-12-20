@@ -27,6 +27,45 @@ if ("serviceWorker" in navigator) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 
+// ---------- Convite para instalar como aplicativo ----------
+// O navegador avisa (beforeinstallprompt) quando o site pode ser instalado. Isso
+// acontece no Chrome, Edge e Android; no iPhone, a instalação é pelo menu Compartilhar.
+const ESPERA_CONVITE = 14 * 24 * 3600e3; // depois de "Agora não", volta a convidar em 14 dias
+addEventListener("beforeinstallprompt", (ev) => {
+  ev.preventDefault();
+  const dispensado = Number(localStorage.getItem("instalar:dispensado") || 0);
+  if (Date.now() - dispensado < ESPERA_CONVITE) return;
+  mostrarConviteInstalar(ev);
+});
+addEventListener("appinstalled", () => {
+  const convite = document.querySelector(".convite-app");
+  if (convite) convite.remove();
+});
+
+function mostrarConviteInstalar(pedido) {
+  if (document.querySelector(".convite-app") || !document.body) return;
+  const el = document.createElement("aside");
+  el.className = "convite-app";
+  el.setAttribute("aria-label", "Instalar o aplicativo");
+  el.innerHTML =
+    '<img src="img/icone-192.png" alt="" width="44" height="44">' +
+    '<div><b>Instale o Ingressos</b><span>Abra mais rápido e mostre seus ingressos até sem internet.</span></div>' +
+    '<div class="convite-botoes"><button type="button" class="btn" data-instalar>Instalar</button>' +
+    '<button type="button" class="btn-texto" data-dispensar>Agora não</button></div>';
+  document.body.appendChild(el);
+  const fechar = () => { el.classList.add("saindo"); setTimeout(() => el.remove(), 250); };
+  el.querySelector("[data-instalar]").onclick = async () => {
+    pedido.prompt();
+    const { outcome } = await pedido.userChoice;
+    if (outcome !== "accepted") localStorage.setItem("instalar:dispensado", Date.now());
+    fechar();
+  };
+  el.querySelector("[data-dispensar]").onclick = () => {
+    localStorage.setItem("instalar:dispensado", Date.now());
+    fechar();
+  };
+}
+
 // corpo: objeto enviado como JSON. arquivo: Blob enviado como está (ex.: a imagem da capa).
 async function api(caminho, { metodo = "GET", corpo, arquivo } = {}) {
   const headers = { "Content-Type": arquivo ? arquivo.type : "application/json" };
@@ -61,6 +100,16 @@ async function api(caminho, { metodo = "GET", corpo, arquivo } = {}) {
 const brl = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBR = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "long", timeStyle: "short" });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Categorias de evento ({valor: nome}), buscadas na API uma vez por sessão
+async function categorias() {
+  const guardado = sessionStorage.getItem("categorias");
+  if (guardado) return JSON.parse(guardado);
+  const lista = await api("/eventos/categorias");
+  const mapa = Object.fromEntries(lista.map((c) => [c.valor, c.nome]));
+  sessionStorage.setItem("categorias", JSON.stringify(mapa));
+  return mapa;
+}
 
 // Endereço completo da capa de um evento (ou null se ele não tiver capa)
 const capaUrl = (e) => (e && e.capa_url ? API + e.capa_url : null);

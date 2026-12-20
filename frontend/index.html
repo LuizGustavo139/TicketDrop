@@ -1,8 +1,12 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Eventos</title><script src="js/api.js"></script></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ingressos"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Eventos</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
   <div class="intro"><h1>Próximos eventos</h1><p>Escolha um evento para ver os ingressos disponíveis.</p></div>
-  <form class="busca" id="busca"><input id="q" type="search" placeholder="Buscar pelo nome do evento" aria-label="Buscar evento"><button class="btn">Buscar</button></form>
+  <form class="busca" id="busca" role="search"><input id="q" type="search" placeholder="Buscar por nome do evento ou cidade" aria-label="Buscar por nome do evento ou cidade"><button class="btn">Buscar</button></form>
+  <div class="filtros">
+    <div class="chips" id="chips-categoria" role="group" aria-label="Categoria"></div>
+    <div class="chips periodo" id="chips-periodo" role="group" aria-label="Quando"></div>
+  </div>
   <div id="erro"></div>
   <div class="lista" id="lista"></div>
   <div class="mais" id="mais" hidden>
@@ -11,8 +15,40 @@
   </div>
 </main>
 <script>
-let eventos = [], termo = "";
-const lista = document.getElementById("lista");
+const $ = (id) => document.getElementById(id);
+const lista = $("lista");
+const POR_PAGINA = 20;
+const PERIODOS = { "": "Qualquer data", hoje: "Hoje", fds: "Este fim de semana", "7dias": "Próximos 7 dias", mes: "Este mês" };
+let eventos = [], temMais = false, nomesCategoria = {};
+
+// Filtros atuais. Ficam no endereço da página (?q=...&categoria=...&periodo=...),
+// então dá para compartilhar uma busca ou recarregar sem perder os filtros.
+const url = new URLSearchParams(location.search);
+const filtros = { q: url.get("q") || "", categoria: url.get("categoria") || "", periodo: url.get("periodo") || "" };
+if (!(filtros.periodo in PERIODOS)) filtros.periodo = "";
+
+function salvarNoEndereco() {
+  const p = new URLSearchParams();
+  for (const [chave, valor] of Object.entries(filtros)) if (valor) p.set(chave, valor);
+  history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
+}
+
+// Dia no formato AAAA-MM-DD, no horário do computador
+const diaIso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function datasDoPeriodo(periodo) {
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const mais = (dias) => { const d = new Date(hoje); d.setDate(d.getDate() + dias); return d; };
+  if (periodo === "hoje") return [hoje, hoje];
+  if (periodo === "7dias") return [hoje, mais(6)];
+  if (periodo === "mes") return [hoje, new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0)];
+  if (periodo === "fds") {
+    const dia = hoje.getDay(); // 0 = domingo, 6 = sábado
+    if (dia === 0) return [hoje, hoje];
+    if (dia === 6) return [hoje, mais(1)];
+    return [mais(6 - dia), mais(7 - dia)];
+  }
+  return [null, null];
+}
 
 function canhoto(e) {
   if (!e.tipos_ingresso.length) return "<small>Ingressos</small><strong>Em breve</strong>";
@@ -21,42 +57,50 @@ function canhoto(e) {
   return "<small>a partir de</small><strong>" + (min === 0 ? "Grátis" : brl(min)) + "</strong>";
 }
 
-const POR_PAGINA = 20;
-let temMais = false;
-
 function cartao(e, novo = false, ordem = 0) {
   // Cada cartão é um link para a página do evento (dá para abrir em nova aba e compartilhar)
   const capa = capaUrl(e);
+  const categoria = e.categoria && nomesCategoria[e.categoria] ? '<span class="tag-categoria">' + esc(nomesCategoria[e.categoria]) + "</span>" : "";
   return '<a class="ingresso' + (capa ? " com-capa" : "") + (novo ? " entrando" : "") + '" href="evento.html?id=' + e.id + '" data-id="' + e.id + '"' + (novo ? ' style="animation-delay:' + Math.min(ordem, 8) * 45 + 'ms"' : "") + '>' +
     (capa ? '<img class="ing-capa" src="' + esc(capa) + '" alt="" loading="lazy">' : "") +
-    '<div class="corpo"><h2>' + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p></div>" +
+    '<div class="corpo">' + categoria + "<h2>" + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p></div>" +
     '<div class="canhoto">' + canhoto(e) + "</div></a>";
 }
 
 // Pede um evento a mais do que mostra: se ele vier, ainda há outra página
 async function buscarPagina(offset) {
   const params = new URLSearchParams({ limite: POR_PAGINA + 1, offset });
-  if (termo) params.set("busca", termo);
+  if (filtros.q) params.set("busca", filtros.q);
+  if (filtros.categoria) params.set("categoria", filtros.categoria);
+  const [de, ate] = datasDoPeriodo(filtros.periodo);
+  if (de) params.set("de", diaIso(de));
+  if (ate) params.set("ate", diaIso(ate));
   const pagina = await api("/eventos?" + params);
   temMais = pagina.length > POR_PAGINA;
   return pagina.slice(0, POR_PAGINA);
 }
 
-function erroLista(err) { document.getElementById("erro").innerHTML = '<div class="msg">' + esc(err.message) + "</div>"; }
+function erroLista(err) { $("erro").innerHTML = '<div class="msg">' + esc(err.message) + "</div>"; }
 
 function atualizarRodape() {
-  document.getElementById("mais").hidden = !temMais;
-  document.getElementById("mostrando").textContent = "Mostrando " + eventos.length + " eventos";
+  $("mais").hidden = !temMais;
+  $("mostrando").textContent = "Mostrando " + eventos.length + " eventos";
 }
 
-async function carregar(busca = termo) {
-  termo = busca;
-  document.getElementById("erro").innerHTML = "";
+const temFiltro = () => !!(filtros.q || filtros.categoria || filtros.periodo);
+
+async function carregar() {
+  $("erro").innerHTML = "";
+  salvarNoEndereco();
+  desenharChips();
   try {
     eventos = await buscarPagina(0);
     lista.innerHTML = eventos.length
       ? eventos.map((e) => cartao(e)).join("")
-      : '<p class="vazio">' + (busca ? "Nenhum evento encontrado para essa busca." : "Ainda não há eventos publicados.") + "</p>";
+      : temFiltro()
+        ? '<div class="ev-vazio"><b>Nenhum evento com esses filtros</b>Tente outra categoria, outra data ou outra busca. <button class="btn-texto" type="button" id="limpar">Limpar filtros</button></div>'
+        : '<p class="vazio">Ainda não há eventos publicados.</p>';
+    if ($("limpar")) $("limpar").onclick = limparFiltros;
   } catch (err) {
     temMais = false;
     erroLista(err);
@@ -65,7 +109,7 @@ async function carregar(busca = termo) {
 }
 
 async function carregarMais() {
-  const botao = document.getElementById("btn-mais");
+  const botao = $("btn-mais");
   botao.disabled = true; botao.classList.add("carregando");
   try {
     // Ignora repetidos (a lista pode mudar entre uma página e outra)
@@ -79,8 +123,34 @@ async function carregarMais() {
     atualizarRodape();
   }
 }
-document.getElementById("btn-mais").onclick = carregarMais;
+$("btn-mais").onclick = carregarMais;
 
-document.getElementById("busca").onsubmit = (ev) => { ev.preventDefault(); carregar(document.getElementById("q").value.trim()); };
-carregar();
+// ---------- Botões de filtro (categoria e período) ----------
+function chip(grupo, valor, texto, ativo) {
+  return '<button type="button" class="chip" data-grupo="' + grupo + '" data-valor="' + valor + '" aria-pressed="' + ativo + '">' + esc(texto) + "</button>";
+}
+function desenharChips() {
+  $("chips-categoria").innerHTML = chip("categoria", "", "Todas", !filtros.categoria) +
+    Object.entries(nomesCategoria).map(([v, n]) => chip("categoria", v, n, filtros.categoria === v)).join("");
+  $("chips-periodo").innerHTML = Object.entries(PERIODOS).map(([v, n]) => chip("periodo", v, n, filtros.periodo === v)).join("");
+}
+document.querySelector(".filtros").onclick = (ev) => {
+  const b = ev.target.closest(".chip"); if (!b) return;
+  filtros[b.dataset.grupo] = b.dataset.valor;
+  carregar();
+};
+function limparFiltros() {
+  filtros.q = filtros.categoria = filtros.periodo = "";
+  $("q").value = "";
+  carregar();
+}
+
+$("busca").onsubmit = (ev) => { ev.preventDefault(); filtros.q = $("q").value.trim(); carregar(); };
+$("q").value = filtros.q;
+
+(async () => {
+  try { nomesCategoria = await categorias(); } catch { /* sem categorias: só a busca e o período */ }
+  if (filtros.categoria && !(filtros.categoria in nomesCategoria)) filtros.categoria = "";
+  carregar();
+})();
 </script></body></html>

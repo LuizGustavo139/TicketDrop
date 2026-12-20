@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Meus eventos</title><script src="js/api.js"></script></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ingressos"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Meus eventos</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
   <div class="intro">
@@ -16,6 +16,7 @@
       <div class="campo"><label for="t">Nome do evento</label><input id="t" minlength="3" maxlength="150" required placeholder="Ex.: Festival de Verão 2027"></div>
       <div class="campo"><label for="d">Descrição <span class="opcional">(opcional)</span></label><textarea id="d" rows="3" placeholder="Atrações, programação, regras de entrada…"></textarea></div>
       <div class="campo"><label for="l">Local</label><input id="l" minlength="2" maxlength="200" required placeholder="Ex.: Arena Central, São Paulo"></div>
+      <div class="campo"><label for="cat">Categoria</label><select id="cat" class="sel-categoria"><option value="">Escolha a categoria</option></select></div>
       <div class="campo"><label for="h">Data e hora</label><input id="h" type="datetime-local" required></div>
       <div class="campo"><span class="rotulo">Capa <span class="opcional">(opcional)</span></span>
         <label class="capa-area" id="nv-capa-area" for="nv-capa">
@@ -41,6 +42,7 @@
     <div class="campo"><label for="ed-t">Nome do evento</label><input id="ed-t" minlength="3" maxlength="150" required></div>
     <div class="campo"><label for="ed-d">Descrição <span class="opcional">(opcional)</span></label><textarea id="ed-d" rows="3"></textarea></div>
     <div class="campo"><label for="ed-l">Local</label><input id="ed-l" minlength="2" maxlength="200" required></div>
+    <div class="campo"><label for="ed-cat">Categoria</label><select id="ed-cat" class="sel-categoria"><option value="">Sem categoria</option></select></div>
     <div class="campo"><label for="ed-h">Data e hora</label><input id="ed-h" type="datetime-local" required></div>
     <div class="campo"><span class="rotulo">Capa</span>
       <label class="capa-area" id="ed-capa-area" for="ed-capa">
@@ -69,6 +71,7 @@ const ic = {
   editar: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>'),
 };
 const STATUS = { rascunho: "Rascunho", publicado: "Publicado", cancelado: "Cancelado", encerrado: "Encerrado" };
+let nomesCategoria = {}; // {valor: nome}, vem da API
 const abertos = new Set(); // eventos com o formulário de ingresso aberto
 let eventos = {};            // eventos carregados, por id (para preencher a edição)
 let editandoTipo = null;     // "idEvento:idTipo" do ingresso em edição
@@ -133,6 +136,7 @@ function card(e) {
     (capaUrl(e) ? '<img class="ev-capa" src="' + esc(capaUrl(e)) + '" alt="" loading="lazy">' : "") +
     '<header class="ev-topo"><div><h3>' + esc(e.titulo) + '</h3><p class="ev-meta"><span>' + ic.local + esc(e.local) + "</span><span>" + ic.data + dataBR(e.data_hora) + "</span></p></div>" +
       '<div class="ev-topo-dir"><span class="ev-status ' + e.status + '">' + STATUS[e.status] + "</span>" +
+        (e.categoria && nomesCategoria[e.categoria] ? '<span class="tag-categoria">' + esc(nomesCategoria[e.categoria]) + "</span>" : "") +
         (finalizado ? "" : '<button class="btn-texto ev-editar" type="button" data-acao="editar-evento">' + ic.editar + "Editar</button>") +
       "</div></header>" + dica +
     '<section class="ev-ingressos"><div class="ev-sec"><h4>Ingressos</h4>' + (tipos.length ? "<span>" + vendidos + " de " + total + " vendidos</span>" : "") + "</div>" +
@@ -230,7 +234,7 @@ $("novo").onsubmit = async (ev) => {
   botao.disabled = true; botao.classList.add("carregando");
   await capaNovo.pronto; // espera a imagem escolhida terminar de ser preparada
   await rodar(async () => {
-    const evento = await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value } });
+    const evento = await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value, categoria: $("cat").value || null } });
     $("novo").reset();
     try {
       await salvarCapa(evento.id, capaNovo);
@@ -323,6 +327,7 @@ function abrirEdicao(id) {
   $("ed-t").value = e.titulo;
   $("ed-d").value = e.descricao || "";
   $("ed-l").value = e.local;
+  $("ed-cat").value = e.categoria || "";
   $("ed-h").value = paraCampoData(e.data_hora);
   capaEdicao.iniciar(capaUrl(e));
   $("ed-msg").innerHTML = "";
@@ -341,6 +346,7 @@ $("f-editar").onsubmit = async (ev) => {
   if (titulo !== e.titulo) mudou.titulo = titulo;
   if (desc !== (e.descricao || "")) mudou.descricao = desc || null;
   if (local !== e.local) mudou.local = local;
+  if (($("ed-cat").value || null) !== (e.categoria || null)) mudou.categoria = $("ed-cat").value || null;
   if (data !== paraCampoData(e.data_hora)) mudou.data_hora = data; // só valida "data no futuro" se mudar
   if (!Object.keys(mudou).length && !capaEdicao.mudou()) { $("dlg-editar").close(); return; }
 
@@ -360,5 +366,13 @@ $("f-editar").onsubmit = async (ev) => {
 };
 
 $("eventos").classList.add("animar"); // anima os cartões só na primeira carga
-carregar().catch((e) => aviso(e.message)).finally(() => setTimeout(() => $("eventos").classList.remove("animar"), 800));
+(async () => {
+  try {
+    nomesCategoria = await categorias();
+    const opcoes = Object.entries(nomesCategoria).map(([v, n]) => '<option value="' + v + '">' + esc(n) + "</option>").join("");
+    document.querySelectorAll(".sel-categoria").forEach((s) => s.insertAdjacentHTML("beforeend", opcoes));
+  } catch { /* sem categorias: os campos ficam só com a opção vazia */ }
+  await carregar().catch((e) => aviso(e.message));
+  setTimeout(() => $("eventos").classList.remove("animar"), 800);
+})();
 </script></body></html>

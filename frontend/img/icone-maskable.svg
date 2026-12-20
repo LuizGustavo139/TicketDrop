@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Versão para Android: fundo até a borda e o ingresso menor, dentro da
+       "zona segura" (o sistema pode recortar o ícone em círculo ou gota) -->
+  <rect width="64" height="64" fill="#1a2040"/>
+  <g transform="translate(32 32) scale(.64) translate(-32 -32) rotate(-14 32 32)">
+    <path fill="#ffd23f" d="M12 20h40a2 2 0 0 1 2 2v6a4 4 0 0 0 0 8v6a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2v-6a4 4 0 0 0 0-8v-6a2 2 0 0 1 2-2z"/>
+    <path d="M41 23.5v17" stroke="#1a2040" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="0.1 4.2"/>
+    <path d="M19 28h14M19 34h9" stroke="#1a2040" stroke-width="3" stroke-linecap="round" opacity=".85"/>
+  </g>
+</svg>
