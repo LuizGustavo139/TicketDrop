@@ -37,7 +37,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - **Imagem de capa** do evento: escolhida ao criar ou na edição (também em eventos já publicados), reduzida no navegador antes do envio e exibida na lista e na página do evento
 - Publicação, cancelamento e exclusão de eventos
 - Eventos encerrados e cancelados ficam num bloco separado no painel
-- Validação de ingressos na entrada
+- Validação de ingressos na entrada, escolhendo o evento: placar ao vivo ("142 de 300 entraram"), últimas entradas e recusa de ingressos de outro evento
+- Lista de compradores no relatório (nome, e-mail, tipo, valor, situação), com busca, filtro e CSV
 - Relatórios de vendas, receita, ocupação e entradas (a receita usa o preço pago em cada venda e não inclui ingressos cancelados, que aparecem separados)
 
 **Administrador**
@@ -263,7 +264,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 133 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 142 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -338,6 +339,8 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | POST | `/ingressos/validar` | organizador | Valida o QR na entrada |
 | GET | `/relatorios/eventos` | organizador | Resumo geral |
 | GET | `/relatorios/eventos/{id}` | organizador | Relatório de um evento |
+| GET | `/relatorios/eventos/{id}/placar` | organizador | Quantos entraram, de quantos vendidos, e as últimas entradas |
+| GET | `/relatorios/eventos/{id}/compradores` | organizador | Lista de quem tem ingresso do evento |
 | GET | `/admin/organizadores` | admin | Pedidos de organizador (`?status=pendente`, `aprovado` ou `recusado`) |
 | POST | `/admin/organizadores/{id}/aprovar` | admin | Aprova o organizador |
 | POST | `/admin/organizadores/{id}/recusar` | admin | Recusa o pedido (a conta continua como cliente) |
