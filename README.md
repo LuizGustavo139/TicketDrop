@@ -19,7 +19,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Cadastro com **confirmação de e-mail**: a conta só é criada depois de digitar o código de 6 dígitos enviado para o e-mail
 - Login com autenticação JWT
 - "Esqueci minha senha" com link de uso único, enviado por e-mail
-- Busca e listagem de eventos publicados, com botão "Carregar mais" (20 por vez)
+- Busca por nome ou cidade, filtros por **categoria** (shows, teatro, cursos...) e **período** (hoje, fim de semana, próximos 7 dias, este mês) e botão "Carregar mais" (20 por vez). Os filtros ficam no endereço da página, então dá para compartilhar uma busca
+- **Instalar como aplicativo** no celular ou computador (Chrome, Edge e Android mostram um convite; no iPhone, pelo menu Compartilhar → Adicionar à Tela de Início)
 - Compra de ingressos (até 10 por pessoa em cada evento, somando todas as compras)
 - Aviso por e-mail se o evento for cancelado
 - Página própria de cada evento (`evento.html?id=...`), com botões para compartilhar e enviar pelo WhatsApp
@@ -118,7 +119,8 @@ sistema-ingresso/
     ├── evento.html              # página de um evento (compra e compartilhamento)
     ├── conta.html               # minha conta (nome e senha)
     ├── sw.js                    # service worker: páginas disponíveis sem internet
-    ├── img/                     # ícone do site (favicon)
+    ├── img/                     # ícones do site e do aplicativo
+    ├── manifest.webmanifest     # dados para instalar como aplicativo
     ├── login.html
     ├── redefinir-senha.html     # esqueci minha senha / nova senha
     ├── meus-ingressos.html
@@ -264,7 +266,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 142 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 150 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -320,7 +322,8 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | GET | `/auth/eu` | logado | Dados do usuário |
 | POST | `/auth/esqueci-senha` | público | Gera o link de redefinição de senha |
 | POST | `/auth/redefinir-senha` | público | Troca a senha usando o token do link |
-| GET | `/eventos` | público | Lista eventos publicados (com busca e paginação) |
+| GET | `/eventos` | público | Lista eventos publicados (`busca` no nome ou local, `categoria`, período `de`/`ate` e paginação) |
+| GET | `/eventos/categorias` | público | Lista as categorias de evento |
 | GET | `/eventos/{id}` | público | Detalhes do evento |
 | GET | `/eventos/meus` | organizador | Eventos do organizador, inclusive rascunhos |
 | POST | `/eventos` | organizador | Cria evento (rascunho) |
