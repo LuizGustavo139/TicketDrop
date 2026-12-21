@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+from app.utils import com_fuso
 from conftest import data_futura
 
 
@@ -97,7 +98,8 @@ def test_editar_campos_do_evento(client, novo_usuario):
     assert r.status_code == 200
     dados = r.json()
     assert dados["titulo"] == "Show Novo" and dados["local"] == "Teatro" and dados["descricao"] == "Antiga"
-    assert dados["data_hora"].startswith(nova_data[:16])
+    # Compara o instante, não o texto: a API pode responder em UTC ou no horário de Brasília
+    assert datetime.fromisoformat(dados["data_hora"]) == com_fuso(datetime.fromisoformat(nova_data))
 
 
 def test_limpar_descricao(client, novo_usuario):
