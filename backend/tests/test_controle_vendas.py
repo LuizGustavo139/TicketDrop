@@ -84,18 +84,53 @@ def test_cupom_percentual(client, cenario):
     p = _comprar(client, cliente, tipo, 2, cupom="amigos10")
     assert p.status_code == 201, p.text
     p = p.json()
-    assert (p["valor_total"], p["desconto"], p["cupom_codigo"]) == ("90.00", "10.00", "AMIGOS10")
-    assert {i["preco_pago"] for i in p["ingressos"]} == {"45.00"}
-    assert client.get(f"/eventos/{evento}/cupons", headers=org).json()[0]["usos"] == 1  # um uso por compra
-    assert client.get(f"/relatorios/eventos/{evento}", headers=org).json()["evento"]["receita"] == "90.00"
-    assert EMAILS_COMPRA[0][2]["desconto"] == "R$ 10,00 (cupom AMIGOS10)"
+    assert (p["valor_total"], p["desconto"], p["cupom_codigo"]) == ("95.00", "5.00", "AMIGOS10")
+    assert sorted(i["preco_pago"] for i in p["ingressos"]) == ["45.00", "50.00"]  # só um com desconto
+    assert client.get(f"/eventos/{evento}/cupons", headers=org).json()[0]["usos"] == 1
+    assert client.get(f"/relatorios/eventos/{evento}", headers=org).json()["evento"]["receita"] == "95.00"
+    assert EMAILS_COMPRA[0][2]["desconto"] == "R$ 5,00 (cupom AMIGOS10)"
 
 
 def test_cupom_em_reais_nao_fica_negativo(client, cenario):
     org, evento, tipo, cliente, _ = cenario
     _cupom(client, org, evento, codigo="MENOS80", tipo="valor", valor="80")
     p = _comprar(client, cliente, tipo, 2, cupom="MENOS80").json()
-    assert (p["valor_total"], p["desconto"]) == ("0.00", "100.00")
+    assert (p["valor_total"], p["desconto"]) == ("50.00", "50.00")
+
+
+def test_desconto_vai_para_o_ingresso_mais_caro(client, novo_usuario, evento_publicado):
+    org, evento = evento_publicado(tipos=[("Pista", "50.00", 5), ("VIP", "120.00", 5)])
+    pista, vip = (t["id"] for t in evento["tipos_ingresso"])
+    cliente, _ = novo_usuario("cliente")
+    _cupom(client, org, evento["id"])
+    itens = [{"tipo_ingresso_id": pista, "quantidade": 1}, {"tipo_ingresso_id": vip, "quantidade": 2}]
+    p = client.post("/pedidos", headers=cliente, json={"itens": itens, "cupom": "AMIGOS10"}).json()
+    assert (p["valor_total"], p["desconto"]) == ("278.00", "12.00")
+    assert sorted(i["preco_pago"] for i in p["ingressos"]) == ["108.00", "120.00", "50.00"]
+
+
+def test_um_cupom_por_conta(client, cenario, novo_usuario):
+    org, evento, tipo, cliente, _ = cenario
+    _cupom(client, org, evento)
+    _cupom(client, org, evento, codigo="OUTRO", valor="20")
+    ingresso = _comprar(client, cliente, tipo, cupom="AMIGOS10").json()["ingressos"][0]["id"]
+    for codigo in ("AMIGOS10", "OUTRO"):  # nem o mesmo, nem outro cupom do evento
+        r = _comprar(client, cliente, tipo, cupom=codigo)
+        assert r.status_code == 409 and "um por conta" in r.json()["detail"]
+        assert client.post(f"/eventos/{evento}/cupons/conferir", headers=cliente, json={"codigo": codigo}).status_code == 409
+    assert _comprar(client, cliente, tipo).status_code == 201  # sem cupom, pode
+    assert _comprar(client, novo_usuario("cliente")[0], tipo, cupom="AMIGOS10").status_code == 201
+    # Cancelou a compra com cupom: pode usar de novo
+    client.post(f"/ingressos/{ingresso}/cancelar", headers=cliente)
+    assert _comprar(client, cliente, tipo, cupom="OUTRO").status_code == 201
+
+
+def test_um_cupom_por_conta_em_compras_simultaneas(client, cenario):
+    org, evento, tipo, cliente, _ = cenario
+    _cupom(client, org, evento)
+    with ThreadPoolExecutor(4) as grupo:
+        codigos = list(grupo.map(lambda _: _comprar(client, cliente, tipo, cupom="AMIGOS10").status_code, range(4)))
+    assert sorted(codigos) == [201, 409, 409, 409]
 
 
 def test_cupom_recusado_nao_vende_nem_conta(client, cenario):

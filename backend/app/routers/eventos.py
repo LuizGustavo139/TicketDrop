@@ -126,7 +126,8 @@ def avisar_cancelamento(email: str, nome: str, evento: str, quando: str, quantid
 def _cancelar_ingressos(db: Session, evento: Evento) -> list[tuple]:
     """Cancela os ingressos ainda válidos do evento.
 
-    Devolve (email, nome, quantidade, total) de cada comprador, para o aviso.
+    Devolve (email, nome, quantidade, total) de cada comprador, para o aviso. Contas
+    desativadas ou excluídas têm o ingresso cancelado, mas não recebem e-mail.
     Ingressos já usados na entrada ficam como estão.
     """
     compradores = db.execute(
@@ -135,7 +136,12 @@ def _cancelar_ingressos(db: Session, evento: Evento) -> list[tuple]:
         .join(Pedido, Ingresso.pedido_id == Pedido.id)
         .join(Usuario, Ingresso.dono_id == Usuario.id)  # avisa quem tem o ingresso agora
         .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
-        .where(TipoIngresso.evento_id == evento.id, Ingresso.status == "valido", Pedido.status == "pago")
+        .where(
+            TipoIngresso.evento_id == evento.id,
+            Ingresso.status == "valido",
+            Pedido.status == "pago",
+            Usuario.ativo,
+        )
         .group_by(Usuario.id, Usuario.email, Usuario.nome)
     ).all()
     db.execute(

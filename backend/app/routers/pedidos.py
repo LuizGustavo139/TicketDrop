@@ -47,7 +47,7 @@ def _carregar_pedido(db: Session, pedido_id: int) -> Pedido:
     responses={
         401: {"description": "Token inválido ou expirado"},
         404: {"description": "Tipo de ingresso não encontrado ou cupom inválido"},
-        409: {"description": "Evento ou lote fora de venda, já realizado, ingressos esgotados, cupom vencido/esgotado ou limite por pessoa atingido"},
+        409: {"description": "Evento ou lote fora de venda, já realizado, ingressos esgotados, cupom vencido/esgotado/já usado pela conta ou limite por pessoa atingido"},
         422: {"description": "Dados inválidos ou mais de 10 ingressos por tipo"},
     },
 )
@@ -66,7 +66,8 @@ def criar_pedido(
     Cada pessoa pode ter no máximo MAX_POR_PESSOA ingressos por evento, somando
     todas as suas compras (ingressos cancelados não contam).
 
-    Com `cupom`, cada ingresso é vendido com o desconto (o `preco_pago` já sai menor).
+    Com `cupom`, UM ingresso (o mais caro da compra) sai com desconto no `preco_pago`.
+    Cada conta usa um cupom por evento.
 
     O pagamento é SIMULADO: o pedido já nasce como 'pago'.
 
@@ -130,22 +131,24 @@ def criar_pedido(
 
         _conferir_limite_por_pessoa(db, usuario, tipos, quantidades, eventos)
 
-        cupom = None
+        cupom, mais_caro, preco_do_mais_caro = None, None, None
         if dados.cupom:
             if len(eventos) > 1:
                 raise HTTPException(422, "O cupom só vale em compras de um único evento")
-            cupom = buscar_cupom(db, next(iter(eventos)), dados.cupom, travar=True)
-        precos = {t.id: preco_com_cupom(t.preco, cupom) for t in tipos}
-        com_desconto = sum((precos[t.id] * quantidades[t.id] for t in tipos), Decimal("0.00"))
-        if cupom:
-            if com_desconto == total:
+            cupom = buscar_cupom(db, next(iter(eventos)), dados.cupom, usuario.id, travar=True)
+            mais_caro = max(tipos, key=lambda t: t.preco)
+            preco_do_mais_caro = preco_com_cupom(mais_caro.preco, cupom)
+            desconto = mais_caro.preco - preco_do_mais_caro
+            if not desconto:
                 raise HTTPException(409, "Este cupom não dá desconto nos ingressos escolhidos")
             cupom.usos += 1
+        else:
+            desconto = Decimal("0.00")
 
         pedido = Pedido(
             usuario_id=usuario.id,
-            valor_total=com_desconto,
-            desconto=total - com_desconto,
+            valor_total=total - desconto,
+            desconto=desconto,
             cupom_id=cupom.id if cupom else None,
             status="pago",
         )
@@ -153,9 +156,14 @@ def criar_pedido(
         for tipo in tipos:
             qtd = quantidades[tipo.id]
             tipo.quantidade_vendida += qtd
-            for _ in range(qtd):
+            for n in range(qtd):
+                com_cupom = tipo is mais_caro and n == 0  # o desconto vale em um ingresso só
                 pedido.ingressos.append(
-                    Ingresso(tipo_ingresso_id=tipo.id, preco_pago=precos[tipo.id], dono_id=usuario.id)
+                    Ingresso(
+                        tipo_ingresso_id=tipo.id,
+                        preco_pago=preco_do_mais_caro if com_cupom else tipo.preco,
+                        dono_id=usuario.id,
+                    )
                 )
 
         db.commit()

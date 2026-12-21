@@ -105,9 +105,9 @@ class Cupom(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     evento_id: Mapped[int] = mapped_column(ForeignKey("eventos.id", ondelete="CASCADE"))
     codigo: Mapped[str] = mapped_column(String(30))  # sempre em maiúsculas
-    tipo: Mapped[str] = mapped_column(String(20))  # percentual, ou valor (R$ em cada ingresso)
+    tipo: Mapped[str] = mapped_column(String(20))  # percentual, ou valor (em R$)
     valor: Mapped[Decimal] = mapped_column(Numeric(10, 2))
-    limite_usos: Mapped[int | None]  # nulo = sem limite. Um uso = uma compra
+    limite_usos: Mapped[int | None]  # nulo = sem limite. Um uso = uma conta, em um ingresso
     usos: Mapped[int] = mapped_column(server_default="0")
     valido_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ativo: Mapped[bool] = mapped_column(Boolean, server_default="true")

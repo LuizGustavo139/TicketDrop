@@ -148,3 +148,29 @@ def test_rotas_novas_so_para_admin(client, novo_usuario):
         cab, _ = novo_usuario(tipo)
         for rota in ("/admin/resumo", "/admin/usuarios", "/admin/eventos"):
             assert client.get(rota, headers=cab).status_code == 403
+
+
+@pytest.mark.parametrize("quem_cancela", ["admin", "organizador"])
+def test_conta_desativada_nao_recebe_aviso_de_cancelamento(
+    client, novo_usuario, evento_publicado, sem_emails, monkeypatch, quem_cancela
+):
+    from app.routers import eventos as rotas_eventos
+
+    monkeypatch.setattr(rotas_eventos, "avisar_cancelamento", lambda *a: sem_emails.append(("cancelamento",) + a))
+    admin, _ = novo_usuario("admin")
+    org, evento = evento_publicado()
+    tipo = evento["tipos_ingresso"][0]["id"]
+    ativa, dados_ativa = novo_usuario("cliente")
+    falsa, dados_falsa = novo_usuario("cliente")
+    comprar(client, ativa, tipo)
+    comprar(client, falsa, tipo, 2)
+    assert client.post(f"/admin/usuarios/{dados_falsa['id']}/desativar", headers=admin).status_code == 200
+
+    if quem_cancela == "admin":
+        r = client.post(f"/admin/eventos/{evento['id']}/cancelar", headers=admin)
+    else:
+        r = client.patch(f"/eventos/{evento['id']}", headers=org, json={"status": "cancelado"})
+    assert r.status_code == 200, r.text
+    assert [e[1] for e in sem_emails] == [dados_ativa["email"]]
+    with engine.connect() as c:  # os ingressos das duas contas foram cancelados
+        assert c.execute(text("SELECT count(*) FROM ingressos WHERE status = 'cancelado'")).scalar_one() == 3

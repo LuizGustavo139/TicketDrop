@@ -65,7 +65,9 @@ def criar_cupom(
     usuario: Usuario = Depends(exigir_organizador),
     db: Session = Depends(get_db),
 ):
-    """`percentual`: desconto em %. `valor`: desconto em reais em CADA ingresso."""
+    """`percentual`: desconto em %. `valor`: desconto em reais.
+
+    Cada conta usa um cupom por evento, e o desconto vale em um ingresso da compra (o mais caro)."""
     _evento_do_dono(db, evento_id, usuario, editar=True)
     cupom = Cupom(
         evento_id=evento_id,
@@ -139,7 +141,7 @@ def apagar_cupom(
     "/conferir",
     response_model=CupomConferido,
     summary="Conferir cupom antes de comprar",
-    responses={404: {"description": "Cupom inválido"}, 409: {"description": "Cupom vencido ou esgotado"}},
+    responses={404: {"description": "Cupom inválido"}, 409: {"description": "Cupom vencido, esgotado, ou a conta já usou um cupom neste evento"}},
 )
 def conferir_cupom(
     evento_id: int,
@@ -151,4 +153,4 @@ def conferir_cupom(
     evento = db.get(Evento, evento_id)
     if evento is None or evento.status != "publicado":
         raise HTTPException(404, "Evento não encontrado")
-    return buscar_cupom(db, evento_id, dados.codigo)
+    return buscar_cupom(db, evento_id, dados.codigo, usuario.id)

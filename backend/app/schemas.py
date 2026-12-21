@@ -174,10 +174,10 @@ CodigoCupom = Annotated[
 
 class CupomCriar(BaseModel):
     codigo: CodigoCupom
-    tipo: Literal["percentual", "valor"] = Field(description="`percentual` (%) ou `valor` (R$ em cada ingresso)")
+    tipo: Literal["percentual", "valor"] = Field(description="`percentual` (%) ou `valor` (R$)")
     valor: Decimal = Field(gt=0, max_digits=10, decimal_places=2, examples=["10"])
     limite_usos: int | None = Field(
-        default=None, gt=0, le=1_000_000, description="Quantas compras podem usar (nulo = sem limite)"
+        default=None, gt=0, le=1_000_000, description="Quantas vezes pode ser usado, uma por conta (nulo = sem limite)"
     )
     valido_ate: datetime | None = Field(default=None, description="Nulo = até o evento")
 
@@ -267,7 +267,7 @@ class ItemPedido(BaseModel):
 
 class PedidoCriar(BaseModel):
     itens: list[ItemPedido] = Field(min_length=1, max_length=10)
-    cupom: CodigoCupom | None = Field(default=None, description="Código de desconto (só em compras de um único evento)")
+    cupom: CodigoCupom | None = Field(default=None, description="Código de desconto: um por conta em cada evento, vale em um ingresso")
 
 
 class EventoMini(BaseModel):

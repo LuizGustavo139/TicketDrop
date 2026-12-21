@@ -13,8 +13,12 @@ from app.utils import com_fuso
 CENTAVO = Decimal("0.01")
 
 
-def buscar_cupom(db: Session, evento_id: int, codigo: str, travar: bool = False) -> Cupom:
-    """Encontra um cupom que pode ser usado agora, ou explica por que não pode."""
+def buscar_cupom(db: Session, evento_id: int, codigo: str, usuario_id: int, travar: bool = False) -> Cupom:
+    """Encontra um cupom que esta conta pode usar agora, ou explica por que não pode.
+
+    Cada conta usa um cupom por evento. Se a compra com cupom foi toda cancelada, pode usar de novo.
+    Na compra, quem chama já travou a conta: duas compras simultâneas não burlam a regra.
+    """
     consulta = select(Cupom).where(Cupom.evento_id == evento_id, Cupom.codigo == codigo)
     if travar:
         # Duas compras ao mesmo tempo não passam do limite de usos
@@ -26,6 +30,15 @@ def buscar_cupom(db: Session, evento_id: int, codigo: str, travar: bool = False)
         raise HTTPException(409, "Este cupom já venceu")
     if cupom.limite_usos is not None and cupom.usos >= cupom.limite_usos:
         raise HTTPException(409, "Este cupom já atingiu o limite de usos")
+    ja_usou = db.scalar(
+        select(Pedido.id)
+        .join(Cupom, Pedido.cupom_id == Cupom.id)
+        .join(Ingresso, Ingresso.pedido_id == Pedido.id)
+        .where(Pedido.usuario_id == usuario_id, Cupom.evento_id == evento_id, Ingresso.status != "cancelado")
+        .limit(1)
+    )
+    if ja_usou:
+        raise HTTPException(409, "Você já usou um cupom neste evento. É um por conta.")
     return cupom
 
 

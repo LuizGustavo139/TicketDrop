@@ -92,7 +92,7 @@ CREATE TABLE cupons (
   id           INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   evento_id    INT NOT NULL REFERENCES eventos(id) ON DELETE CASCADE,
   codigo       VARCHAR(30) NOT NULL,                    -- sempre em maiúsculas
-  tipo         VARCHAR(20) NOT NULL                     -- valor = R$ em cada ingresso
+  tipo         VARCHAR(20) NOT NULL                     -- valor = desconto em R$
                CONSTRAINT cupons_tipo_check CHECK (tipo IN ('percentual', 'valor')),
   valor        NUMERIC(10,2) NOT NULL,
   limite_usos  INT CONSTRAINT cupons_limite_check CHECK (limite_usos > 0),
