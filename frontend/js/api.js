@@ -27,6 +27,16 @@ if ("serviceWorker" in navigator) {
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 
+// ---------- Rodapé (o mesmo em todas as páginas) ----------
+document.addEventListener("DOMContentLoaded", () => {
+  if (document.querySelector(".rodape")) return;
+  const rodape = document.createElement("footer");
+  rodape.className = "rodape";
+  rodape.innerHTML = '<div class="in"><span>Ingressos · projeto acadêmico</span>' +
+    '<nav aria-label="Rodapé"><a href="privacidade.html">Privacidade e termos de uso</a><a href="privacidade.html#contato">Contato</a></nav></div>';
+  document.body.appendChild(rodape);
+});
+
 // ---------- Convite para instalar como aplicativo ----------
 // O navegador avisa (beforeinstallprompt) quando o site pode ser instalado. Isso
 // acontece no Chrome, Edge e Android; no iPhone, a instalação é pelo menu Compartilhar.
@@ -148,7 +158,7 @@ function montarNav() {
     link("index.html", "Eventos") +
     (u ? link("meus-ingressos.html", "Meus ingressos") : "") +
     (u && u.tipo === "organizador" ? link("painel.html", "Meus eventos") + link("validar.html", "Validar entrada") : "") +
-    (u && u.tipo === "admin" ? link("admin.html", "Aprovações") : "");
+    (u && u.tipo === "admin" ? link("admin.html", "Administração") : "");
   const conta = u
     ? `<a class="usuario${atual === "conta.html" ? " ativo" : ""}" href="conta.html" title="Minha conta"><span class="avatar" aria-hidden="true">${esc(String(u.nome || "?").trim().charAt(0).toUpperCase())}</span><span class="nome">${esc(u.nome)}</span></a><button id="sair" class="sair" type="button">Sair</button>`
     : '<a class="entrar" href="login.html">Entrar</a>';

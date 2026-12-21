@@ -1,58 +1,197 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ingressos"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Aprovações</title><script src="js/api.js"></script></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ingressos"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Administração</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
-  <div class="intro"><h1>Aprovações</h1><p>Pessoas que pediram para ser organizadoras. Aprovadas, elas passam a criar eventos e validar entradas.</p></div>
-  <div class="filtro-abas" role="tablist" aria-label="Situação">
-    <button role="tab" type="button" data-status="pendente" aria-selected="true">Pendentes</button>
-    <button role="tab" type="button" data-status="aprovado" aria-selected="false">Aprovados</button>
-    <button role="tab" type="button" data-status="recusado" aria-selected="false">Recusados</button>
+  <div class="intro"><h1>Administração</h1><p>Números do sistema, contas, eventos e pedidos para ser organizador.</p></div>
+  <div class="adm-abas" role="tablist" aria-label="Seções">
+    <button role="tab" type="button" data-aba="geral">Visão geral</button>
+    <button role="tab" type="button" data-aba="contas">Contas</button>
+    <button role="tab" type="button" data-aba="eventos">Eventos</button>
+    <button role="tab" type="button" data-aba="aprovacoes">Aprovações <span class="adm-contador" id="contador-pendentes" hidden></span></button>
   </div>
   <div id="msg" aria-live="polite"></div>
-  <div id="lista" class="aprov-lista"></div>
+
+  <section class="adm-painel" id="aba-geral" role="tabpanel" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="adm-blocos" id="blocos"></div>
+  </section>
+
+  <section class="adm-painel" id="aba-contas" role="tabpanel" hidden>
+    <form class="cp-filtros" id="f-contas">
+      <input id="contas-busca" type="search" placeholder="Buscar por nome ou e-mail" aria-label="Buscar conta">
+      <select id="contas-tipo" aria-label="Perfil"><option value="">Todos os perfis</option><option value="cliente">Clientes</option><option value="organizador">Organizadores</option><option value="admin">Administradores</option></select>
+      <button class="btn sec">Buscar</button>
+    </form>
+    <div class="rolagem"><table class="tabela cp-tabela"><thead><tr><th>Conta</th><th>Perfil</th><th>Criada em</th><th>Situação</th><th></th></tr></thead><tbody id="contas-corpo"></tbody></table></div>
+  </section>
+
+  <section class="adm-painel" id="aba-eventos" role="tabpanel" hidden>
+    <form class="cp-filtros" id="f-eventos">
+      <input id="eventos-busca" type="search" placeholder="Buscar por evento, local ou organizador" aria-label="Buscar evento">
+      <select id="eventos-status" aria-label="Situação"><option value="">Todas as situações</option><option value="publicado">Publicados</option><option value="rascunho">Rascunhos</option><option value="encerrado">Encerrados</option><option value="cancelado">Cancelados</option></select>
+      <button class="btn sec">Buscar</button>
+    </form>
+    <div class="rolagem"><table class="tabela cp-tabela"><thead><tr><th>Evento</th><th>Organizador</th><th>Data</th><th class="num">Vendidos</th><th>Situação</th><th></th></tr></thead><tbody id="eventos-corpo"></tbody></table></div>
+  </section>
+
+  <section class="adm-painel" id="aba-aprovacoes" role="tabpanel" hidden>
+    <div class="filtro-abas" role="tablist" aria-label="Situação do pedido">
+      <button role="tab" type="button" data-status="pendente" aria-selected="true">Pendentes</button>
+      <button role="tab" type="button" data-status="aprovado" aria-selected="false">Aprovados</button>
+      <button role="tab" type="button" data-status="recusado" aria-selected="false">Recusados</button>
+    </div>
+    <div id="aprov-lista" class="aprov-lista"></div>
+  </section>
 </main>
 <script>
 const u = Auth.usuario;
-if (!Auth.token || !u || u.tipo !== "admin") location.href = "login.html";
+if (!Auth.token || !u || u.tipo !== "admin") location.href = "login.html?voltar=admin.html";
 const $ = (id) => document.getElementById(id);
-let filtro = "pendente";
-const VAZIO = { pendente: "Nenhum pedido esperando aprovação.", aprovado: "Nenhum organizador aprovado ainda.", recusado: "Nenhum pedido recusado." };
+const PERFIL = { cliente: "Cliente", organizador: "Organizador", admin: "Administrador" };
+const STATUS = { rascunho: "Rascunho", publicado: "Publicado", encerrado: "Encerrado", cancelado: "Cancelado" };
+const dataCurta = (iso) => new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "medium" });
+const kpi = (t, v, d) => '<div class="kpi"><small>' + t + "</small><strong>" + v + "</strong>" + (d ? "<small>" + d + "</small>" : "") + "</div>";
+function aviso(texto, ok) { $("msg").innerHTML = '<div class="msg' + (ok ? " ok" : "") + '">' + esc(texto) + "</div>"; }
 
-function linha(p) {
+// ---------- Abas (a aba aberta fica no endereço: admin.html#contas) ----------
+const carregadores = {};
+function abrir(aba) {
+  if (!["geral", "contas", "eventos", "aprovacoes"].includes(aba)) aba = "geral";
+  document.querySelectorAll(".adm-abas [data-aba]").forEach((b) => b.setAttribute("aria-selected", b.dataset.aba === aba));
+  document.querySelectorAll(".adm-painel").forEach((p) => (p.hidden = p.id !== "aba-" + aba));
+  history.replaceState(null, "", "#" + aba);
+  $("msg").innerHTML = "";
+  carregadores[aba]();
+}
+document.querySelector(".adm-abas").onclick = (ev) => { const b = ev.target.closest("[data-aba]"); if (b) abrir(b.dataset.aba); };
+
+// ---------- Visão geral ----------
+carregadores.geral = async () => {
+  try {
+    const r = await api("/admin/resumo");
+    const c = r.contas_por_tipo, e = r.eventos_por_status;
+    $("kpis").innerHTML =
+      kpi("Clientes", c.cliente, r.novas_contas_7_dias + " contas novas nos últimos 7 dias") +
+      kpi("Organizadores", c.organizador, r.organizadores_pendentes ? r.organizadores_pendentes + " pedido(s) esperando aprovação" : "nenhum pedido pendente") +
+      kpi("Ingressos vendidos", r.ingressos_vendidos, "sem os cancelados") +
+      kpi("Receita total", brl(r.receita), "todos os eventos");
+    $("blocos").innerHTML =
+      '<div class="adm-bloco"><h2>Eventos</h2><ul>' + Object.entries(e).map(([s, n]) => '<li><span class="ev-status ' + s + '">' + STATUS[s] + "</span><b>" + n + "</b></li>").join("") + "</ul></div>" +
+      '<div class="adm-bloco"><h2>Contas</h2><ul><li><span>Administradores</span><b>' + c.admin + "</b></li><li><span>Desativadas</span><b>" + r.contas_desativadas + "</b></li></ul></div>";
+    atualizarContador(r.organizadores_pendentes);
+  } catch (err) { aviso(err.message); }
+};
+function atualizarContador(n) {
+  $("contador-pendentes").hidden = !n;
+  $("contador-pendentes").textContent = n;
+}
+
+// ---------- Contas ----------
+function linhaConta(c) {
+  const proprio = c.id === u.id, podeMexer = !proprio && c.tipo !== "admin";
+  const situacao = c.ativo ? '<span class="badge valido">Ativa</span>' : '<span class="badge cancelado">Desativada</span>';
+  const pendente = c.organizador_status === "pendente" ? " <small>pediu para ser organizador</small>" : "";
+  const acao = !podeMexer ? (proprio ? "<small>você</small>" : "")
+    : c.ativo ? '<button class="btn-texto risco" data-conta="' + c.id + '" data-acao="desativar">Desativar</button>'
+    : '<button class="btn-texto" data-conta="' + c.id + '" data-acao="reativar">Reativar</button>';
+  return "<tr><td><b>" + esc(c.nome) + "</b><small>" + esc(c.email) + "</small></td><td>" + PERFIL[c.tipo] + pendente + "</td><td>" + dataCurta(c.criado_em) + "</td><td>" + situacao + '</td><td class="acoes-celula">' + acao + "</td></tr>";
+}
+carregadores.contas = async () => {
+  const p = new URLSearchParams({ limite: 200 });
+  if ($("contas-busca").value.trim()) p.set("busca", $("contas-busca").value.trim());
+  if ($("contas-tipo").value) p.set("tipo", $("contas-tipo").value);
+  $("contas-corpo").innerHTML = '<tr><td colspan="5" class="vazio">Carregando…</td></tr>';
+  try {
+    const lista = await api("/admin/usuarios?" + p);
+    $("contas-corpo").innerHTML = lista.length ? lista.map(linhaConta).join("") : '<tr><td colspan="5" class="vazio">Nenhuma conta encontrada.</td></tr>';
+  } catch (err) { aviso(err.message); }
+};
+$("f-contas").onsubmit = (ev) => { ev.preventDefault(); carregadores.contas(); };
+$("contas-tipo").onchange = () => carregadores.contas();
+$("contas-corpo").onclick = async (ev) => {
+  const b = ev.target.closest("[data-conta]"); if (!b) return;
+  const nome = b.closest("tr").querySelector("b").textContent;
+  if (b.dataset.acao === "desativar" && !confirm("Desativar a conta de " + nome + "?\n\nA pessoa não consegue mais entrar e os logins abertos param de valer. Os ingressos dela continuam valendo.")) return;
+  b.disabled = true;
+  try {
+    await api("/admin/usuarios/" + b.dataset.conta + "/" + b.dataset.acao, { metodo: "POST" });
+    aviso(nome + (b.dataset.acao === "desativar" ? ": conta desativada." : ": conta reativada."), true);
+    carregadores.contas();
+  } catch (err) { aviso(err.message); b.disabled = false; }
+};
+
+// ---------- Eventos ----------
+function linhaEvento(e) {
+  const podeCancelar = e.status === "publicado" || e.status === "rascunho";
+  return '<tr><td><a href="evento.html?id=' + e.id + '"><b>' + esc(e.titulo) + "</b></a><small>" + esc(e.local) + "</small></td>" +
+    "<td>" + esc(e.organizador) + "<small>" + esc(e.organizador_email) + "</small></td>" +
+    "<td>" + dataCurta(e.data_hora) + '</td><td class="num">' + e.ingressos_vendidos + '</td><td><span class="ev-status ' + e.status + '">' + STATUS[e.status] + "</span></td>" +
+    '<td class="acoes-celula">' + (podeCancelar ? '<button class="btn-texto risco" data-evento="' + e.id + '" data-vendidos="' + e.ingressos_vendidos + '">Cancelar</button>' : "") + "</td></tr>";
+}
+carregadores.eventos = async () => {
+  const p = new URLSearchParams({ limite: 200 });
+  if ($("eventos-busca").value.trim()) p.set("busca", $("eventos-busca").value.trim());
+  if ($("eventos-status").value) p.set("status", $("eventos-status").value);
+  $("eventos-corpo").innerHTML = '<tr><td colspan="6" class="vazio">Carregando…</td></tr>';
+  try {
+    const lista = await api("/admin/eventos?" + p);
+    $("eventos-corpo").innerHTML = lista.length ? lista.map(linhaEvento).join("") : '<tr><td colspan="6" class="vazio">Nenhum evento encontrado.</td></tr>';
+  } catch (err) { aviso(err.message); }
+};
+$("f-eventos").onsubmit = (ev) => { ev.preventDefault(); carregadores.eventos(); };
+$("eventos-status").onchange = () => carregadores.eventos();
+$("eventos-corpo").onclick = async (ev) => {
+  const b = ev.target.closest("[data-evento]"); if (!b) return;
+  const titulo = b.closest("tr").querySelector("b").textContent, vendidos = Number(b.dataset.vendidos);
+  if (!confirm("Cancelar o evento \"" + titulo + "\"?\n\n" +
+    (vendidos ? "• " + vendidos + " ingresso(s) serão cancelados e quem os tem recebe um e-mail.\n" : "") +
+    "• O evento sai do site e não pode ser reaberto.\n\nUse isso para eventos problemáticos (fraude, informação falsa, conteúdo ilegal).")) return;
+  b.disabled = true;
+  try {
+    await api("/admin/eventos/" + b.dataset.evento + "/cancelar", { metodo: "POST" });
+    aviso("Evento cancelado" + (vendidos ? ". Os compradores estão sendo avisados por e-mail." : "."), true);
+    carregadores.eventos();
+  } catch (err) { aviso(err.message); b.disabled = false; }
+};
+
+// ---------- Aprovações (pedidos para ser organizador) ----------
+let filtroAprov = "pendente";
+const VAZIO = { pendente: "Nenhum pedido esperando aprovação.", aprovado: "Nenhum organizador aprovado ainda.", recusado: "Nenhum pedido recusado." };
+function linhaPedido(p) {
   const inicial = esc(String(p.nome || "?").trim().charAt(0).toUpperCase());
-  const quando = new Date(p.criado_em).toLocaleDateString("pt-BR", { dateStyle: "medium" });
   const acoes = p.organizador_status === "pendente"
     ? '<button class="btn-texto risco" data-acao="recusar">Recusar</button><button class="btn" data-acao="aprovar">Aprovar</button>'
     : p.organizador_status === "recusado" ? '<button class="btn sec" data-acao="aprovar">Aprovar mesmo assim</button>' : '<span class="ev-status publicado">Aprovado</span>';
   return '<article class="aprov-item" data-id="' + p.id + '" data-nome="' + esc(p.nome) + '"><span class="avatar" aria-hidden="true">' + inicial + "</span>" +
-    '<div class="aprov-info"><b>' + esc(p.nome) + "</b><span>" + esc(p.email) + " · pediu em " + quando + "</span></div>" +
+    '<div class="aprov-info"><b>' + esc(p.nome) + "</b><span>" + esc(p.email) + " · pediu em " + dataCurta(p.criado_em) + "</span></div>" +
     '<div class="aprov-acoes">' + acoes + "</div></article>";
 }
-
-async function carregar() {
+carregadores.aprovacoes = async () => {
   try {
-    const lista = await api("/admin/organizadores?status=" + filtro);
-    $("lista").innerHTML = lista.length ? lista.map(linha).join("") : '<div class="ev-vazio"><b>Tudo em dia</b>' + VAZIO[filtro] + "</div>";
-  } catch (e) { $("msg").innerHTML = '<div class="msg">' + esc(e.message) + "</div>"; }
-}
-
+    const lista = await api("/admin/organizadores?status=" + filtroAprov);
+    $("aprov-lista").innerHTML = lista.length ? lista.map(linhaPedido).join("") : '<div class="ev-vazio"><b>Tudo em dia</b>' + VAZIO[filtroAprov] + "</div>";
+    if (filtroAprov === "pendente") atualizarContador(lista.length);
+  } catch (err) { aviso(err.message); }
+};
 document.querySelector(".filtro-abas").onclick = (ev) => {
   const b = ev.target.closest("[data-status]"); if (!b) return;
-  filtro = b.dataset.status;
+  filtroAprov = b.dataset.status;
   document.querySelectorAll(".filtro-abas button").forEach((x) => x.setAttribute("aria-selected", x === b));
-  $("msg").innerHTML = ""; carregar();
+  $("msg").innerHTML = ""; carregadores.aprovacoes();
 };
-
-$("lista").onclick = async (ev) => {
+$("aprov-lista").onclick = async (ev) => {
   const b = ev.target.closest("[data-acao]"); if (!b) return;
   const item = b.closest(".aprov-item"), acao = b.dataset.acao, nome = item.dataset.nome;
   if (acao === "recusar" && !confirm("Recusar o pedido de " + nome + "? A conta continua como cliente.")) return;
   b.disabled = true;
   try {
     await api("/admin/organizadores/" + item.dataset.id + "/" + acao, { metodo: "POST" });
-    $("msg").innerHTML = '<div class="msg ok">' + esc(nome) + (acao === "aprovar" ? " agora é organizador(a)." : ": pedido recusado.") + "</div>";
+    aviso(nome + (acao === "aprovar" ? " agora é organizador(a)." : ": pedido recusado."), true);
     item.classList.add("saindo");
-    setTimeout(carregar, 250);
-  } catch (e) { b.disabled = false; $("msg").innerHTML = '<div class="msg">' + esc(e.message) + "</div>"; }
+    setTimeout(carregadores.aprovacoes, 250);
+  } catch (e) { b.disabled = false; aviso(e.message); }
 };
-carregar();
+
+// Contador de pendentes já aparece na aba, mesmo sem abri-la
+api("/admin/organizadores?status=pendente").then((l) => atualizarContador(l.length)).catch(() => {});
+abrir(location.hash.slice(1));
 </script></body></html>

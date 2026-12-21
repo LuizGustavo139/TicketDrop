@@ -551,3 +551,53 @@ a.tag-categoria.clara:hover{background:rgba(255,255,255,.28)}
 .convite-app.saindo{animation:.25s ease-in both toast-sai}
 @media(max-width:560px){.convite-app{left:12px;right:12px;bottom:12px;max-width:none}}
 @media(display-mode:standalone){.convite-app{display:none}}
+
+/* ===== Rodapé ===== */
+.rodape{margin-top:40px;border-top:1px solid var(--linha);background:#fff}
+.rodape .in{max-width:1000px;margin:0 auto;padding:18px 20px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;color:var(--suave);font-size:.86rem}
+.rodape nav{display:flex;flex-wrap:wrap;gap:6px 18px}
+.rodape a{color:var(--suave);text-decoration:none;font-weight:600}
+.rodape a:hover{color:var(--acento);text-decoration:underline}
+
+/* ===== Página de privacidade e termos ===== */
+.documento{max-width:820px}
+.doc-indice{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+.doc-indice a{padding:6px 12px;border-radius:99px;background:#fff;border:1.5px solid var(--linha);color:var(--tinta);font-weight:600;font-size:.86rem;text-decoration:none}
+.doc-indice a:hover{border-color:var(--acento);color:var(--acento)}
+.doc-secao{background:var(--papel);border-radius:16px;padding:24px 26px;margin-bottom:18px;box-shadow:0 1px 2px rgba(26,32,64,.08);scroll-margin-top:90px;line-height:1.65}
+.doc-secao h2{font-size:1.45rem;margin-bottom:10px}
+.doc-secao h3{font-size:1.08rem;margin:20px 0 6px}
+.doc-secao p{margin:8px 0}
+.doc-secao ul,.doc-secao ol{margin:8px 0;padding-left:22px}
+.doc-secao li{margin:6px 0}
+.doc-contato{font-weight:700;font-size:1.05rem}
+.doc-contato.pendente{font-weight:600;font-size:.92rem;padding:10px 14px;border-radius:10px;background:#fff4d6;color:#6b5300;border-left:4px solid var(--canhoto)}
+
+/* ===== Caixa de aceite (cadastro e excluir conta) ===== */
+label.aceite,.auth label.aceite{display:flex;align-items:flex-start;gap:10px;margin:16px 0 0;font-weight:400;font-size:.9rem;line-height:1.45;color:var(--tinta);cursor:pointer}
+label.aceite input{width:18px;height:18px;margin:1px 0 0;flex-shrink:0;accent-color:var(--acento);cursor:pointer}
+label.aceite a{font-weight:600}
+
+/* ===== Excluir conta ===== */
+.conta-perigo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;margin-top:22px;border:1.5px solid #f3c4ca}
+.conta-perigo h2{color:var(--erro)}
+.conta-perigo p{margin:6px 0 0;color:var(--suave);max-width:600px}
+.ex-lista{margin:14px 0 0;padding:12px 14px 12px 32px;border-radius:10px;background:#fdf0f1;color:#8a1c29;font-size:.9rem;line-height:1.5}
+button.perigo-cheio,button.btn.perigo-cheio{background:var(--erro);color:#fff}
+.dlg-acoes button.btn.perigo-cheio.carregando{background:var(--erro)}
+
+/* ===== Administração ===== */
+.adm-abas{display:flex;flex-wrap:wrap;gap:4px;padding:4px;margin-bottom:20px;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(26,32,64,.1);width:fit-content;max-width:100%}
+.adm-abas button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:9px 16px;border-radius:9px;font:600 .92rem "Figtree",sans-serif;color:var(--suave);cursor:pointer}
+.adm-abas button:hover{color:var(--tinta)}
+.adm-abas button[aria-selected="true"]{background:var(--tinta);color:#fff}
+.adm-contador{min-width:20px;padding:1px 6px;border-radius:99px;background:var(--canhoto);color:var(--tinta);font-size:.75rem;font-weight:700;text-align:center}
+.adm-blocos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.adm-bloco{background:#fff;border-radius:14px;padding:18px 20px;box-shadow:0 1px 2px rgba(26,32,64,.08)}
+.adm-bloco h2{font-size:1.1rem;margin-bottom:8px}
+.adm-bloco ul{list-style:none;margin:0;padding:0}
+.adm-bloco li{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--linha)}
+.adm-bloco li b{font:700 1.15rem "Bricolage Grotesque",sans-serif}
+.acoes-celula{text-align:right;white-space:nowrap}
+.cp-tabela td a{color:var(--tinta);text-decoration:none}
+.cp-tabela td a:hover b{color:var(--acento)}

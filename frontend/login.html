@@ -38,6 +38,7 @@
           <label class="perfil"><input type="radio" name="tipo" value="organizador"><b>Organizador</b><small>Criar e gerenciar eventos</small></label>
         </fieldset>
         <p class="dica" id="dica-org" hidden>Contas de organizador passam por aprovação. Até lá, você usa o sistema como cliente.</p>
+        <label class="aceite"><input type="checkbox" id="aceite" required><span>Li e aceito os <a href="privacidade.html#termos" target="_blank" rel="noopener">termos de uso</a> e a <a href="privacidade.html#privacidade" target="_blank" rel="noopener">política de privacidade</a>.</span></label>
         <button class="btn btn-grande">Criar conta</button>
         <p class="troca">Já tem conta? <button type="button" class="link-troca" data-aba="login">Entrar</button></p>
       </form>
@@ -217,6 +218,7 @@ enviar($("f-cad"), async () => {
   pendente = {
     nome: $("cn").value, email: $("ce").value.trim(), senha: $("cs").value,
     tipo: document.querySelector('input[name="tipo"]:checked').value,
+    aceito_termos: $("aceite").checked,
   };
   let aviso = "";
   try {

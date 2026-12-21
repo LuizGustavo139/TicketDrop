@@ -27,7 +27,30 @@
       <button class="btn btn-grande">Trocar senha</button>
     </form>
   </div>
+
+  <section class="conta-card conta-perigo">
+    <div>
+      <h2>Excluir minha conta</h2>
+      <p>Seu nome e e-mail são apagados e você não consegue mais entrar. Ingressos de eventos que ainda não aconteceram são cancelados. <a href="privacidade.html#privacidade">Saiba o que acontece com os seus dados.</a></p>
+    </div>
+    <button class="btn perigo" type="button" id="abrir-exclusao">Excluir minha conta</button>
+  </section>
 </main>
+
+<dialog id="dlg-excluir" class="dlg-editar" aria-labelledby="ex-titulo">
+  <form id="f-excluir" novalidate>
+    <h2 id="ex-titulo">Excluir minha conta?</h2>
+    <ul class="ex-lista">
+      <li>Seu nome e e-mail serão apagados e o login deixará de funcionar.</li>
+      <li>Ingressos válidos de eventos que ainda não aconteceram serão <b>cancelados</b>.</li>
+      <li>Isso <b>não pode ser desfeito</b>. Para usar o site de novo, será preciso criar outra conta.</li>
+    </ul>
+    <div id="ex-msg" aria-live="polite"></div>
+    <div class="campo"><label for="ex-senha">Digite sua senha para confirmar</label><input id="ex-senha" type="password" required autocomplete="current-password"></div>
+    <label class="aceite"><input type="checkbox" id="ex-certeza" required><span>Entendi e quero excluir minha conta.</span></label>
+    <div class="dlg-acoes"><button class="btn sec" type="button" id="ex-cancelar">Cancelar</button><button class="btn perigo-cheio" id="ex-confirmar">Excluir de vez</button></div>
+  </form>
+</dialog>
 <script>
 if (!Auth.token) location.href = "login.html?voltar=conta.html";
 const $ = (id) => document.getElementById(id);
@@ -81,6 +104,26 @@ $("f-senha").onsubmit = (ev) => {
       msg("msg-senha", "Senha trocada! Enviamos um e-mail confirmando.", true);
     } catch (e) { msg("msg-senha", e.message); }
   });
+};
+
+// ---------- Excluir conta ----------
+$("abrir-exclusao").onclick = () => { $("f-excluir").reset(); $("ex-msg").innerHTML = ""; $("dlg-excluir").showModal(); $("ex-senha").focus(); };
+$("ex-cancelar").onclick = () => $("dlg-excluir").close();
+$("f-excluir").onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (!$("f-excluir").reportValidity()) return;
+  const botao = $("ex-confirmar");
+  botao.disabled = true; botao.classList.add("carregando");
+  try {
+    await api("/auth/eu", { metodo: "DELETE", corpo: { senha: $("ex-senha").value } });
+    // Limpa tudo deste aparelho (login e ingressos guardados)
+    Object.keys(localStorage).filter((k) => k === "token" || k === "usuario" || k.startsWith("ingressos:")).forEach((k) => localStorage.removeItem(k));
+    avisar("Sua conta foi excluída. Enviamos uma confirmação para o seu e-mail.", "info");
+    location.replace("index.html");
+  } catch (e) {
+    $("ex-msg").innerHTML = '<div class="msg" role="alert">' + esc(e.message) + "</div>";
+    botao.disabled = false; botao.classList.remove("carregando");
+  }
 };
 
 (async () => {
