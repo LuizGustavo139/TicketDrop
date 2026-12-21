@@ -9,7 +9,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 | | Link |
 |---|---|
 | 🌐 Site | https://ticketdrop-app.onrender.com |
-| 📖 Documentação da API (Swagger) | https://sistema-ingresso-api.onrender.com/docs |
+| 📖 Documentação da API (Swagger) | https://ticketdrop-api.onrender.com/docs |
 
 > ⏳ O projeto roda no plano gratuito do Render. Se ficar parado, a primeira requisição pode levar cerca de 1 minuto para responder (o serviço está "acordando").
 
@@ -281,7 +281,7 @@ Outros provedores SMTP (Outlook, Mailtrap etc.) funcionam igual: troque host, po
 1. Crie uma conta gratuita em https://www.brevo.com (300 e-mails por dia) e verifique o telefone.
 2. Em **Configurações → Remetentes, domínios e IPs dedicados → Remetentes**, cadastre o e-mail do `SMTP_REMETENTE` e confirme pelo link que chega nele.
 3. Em **Configurações → SMTP e API → Chaves de API**, gere uma chave com acesso **Restrito** e permissão **E-mails transacionais: Todos** (o resto em *Nenhum*).
-4. No Render, em **sistema-ingresso-api → Environment**, cadastre `BREVO_API_KEY` com a chave e `SMTP_REMETENTE` com o remetente confirmado.
+4. No Render, em **ticketdrop-api → Environment**, cadastre `BREVO_API_KEY` com a chave e `SMTP_REMETENTE` com o remetente confirmado.
 
 A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cadastro passar a falhar com erro `401` nos logs, gere uma chave nova e troque a `BREVO_API_KEY` no Render.
 
@@ -338,7 +338,7 @@ Se a senha do banco tiver caracteres especiais (`@`, `:`, `/`, `#`, `%`), codifi
 
 ## 📡 Endpoints principais
 
-A lista completa, com exemplos e respostas de erro, está no [Swagger](https://sistema-ingresso-api.onrender.com/docs).
+A lista completa, com exemplos e respostas de erro, está no [Swagger](https://ticketdrop-api.onrender.com/docs).
 
 | Método | Rota | Quem acessa | Descrição |
 |---|---|---|---|
@@ -412,15 +412,15 @@ A primeira leitura libera a entrada. Leituras seguintes do mesmo código retorna
 
 ## ☁️ Deploy no Render
 
-O projeto usa três serviços na mesma região (Oregon), o que permite usar a URL **interna** do banco.
+O site e a API ficam no **Render**, e o banco PostgreSQL fica no **[Neon](https://neon.com)**. Os três estão na mesma região (Oregon, `us-west-2`), para a API falar rápido com o banco.
 
-1. **PostgreSQL:** crie o banco. As tabelas são criadas pelo Alembic no deploy do backend (veja o Start Command).
+1. **PostgreSQL (Neon):** crie um projeto com Postgres 18 na região AWS US West 2 (Oregon). Use a connection string **sem** connection pooling (o endereço não pode ter `-pooler`). As tabelas são criadas pelo Alembic no deploy do backend (veja o Start Command).
 2. **Web Service (backend):**
    - Root Directory: `backend`
    - Build Command: `pip install -r requirements.txt`
    - Start Command: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`
      (o `alembic upgrade head` aplica migrações novas a cada deploy; o `--proxy-headers` faz o limite de login enxergar o IP real do visitante, e não o do proxy do Render)
-   - Variáveis: `DATABASE_URL` (Internal Database URL), `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `CORS_ORIGINS` (incluindo a URL do frontend), `FRONTEND_URL`, `PYTHON_VERSION`, `BREVO_API_KEY` e `SMTP_REMETENTE` (envio de e-mail; veja a seção **E-mails**)
+   - Variáveis: `DATABASE_URL` (connection string do Neon), `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `CORS_ORIGINS` (incluindo a URL do frontend), `FRONTEND_URL`, `PYTHON_VERSION`, `BREVO_API_KEY` e `SMTP_REMETENTE` (envio de e-mail; veja a seção **E-mails**)
    - Banco que já existia antes do Alembic: rode `alembic stamp 0001_inicial` uma vez apontando para ele **antes** do primeiro deploy com o Start Command novo.
 3. **Static Site (frontend):**
    - Root Directory: `frontend`
@@ -435,7 +435,7 @@ O projeto usa três serviços na mesma região (Oregon), o que permite usar a UR
 - O pagamento é **simulado**; não há integração com gateway de pagamento.
 - Os e-mails saem de um endereço `@gmail.com` (sem domínio próprio), então podem cair na pasta de **spam**. Com um domínio próprio autenticado no Brevo, a entrega melhora bastante.
 - Se nenhum envio estiver configurado (`BREVO_API_KEY` e `SMTP_HOST` vazios), os códigos e links aparecem no terminal ou nos logs do Render, e ninguém consegue concluir o cadastro. Em produção o Brevo precisa estar sempre configurado.
-- No plano gratuito do Render, o backend "dorme" após inatividade e o banco PostgreSQL expira após cerca de 30 dias. Faça backup se os dados forem importantes.
+- No plano gratuito do Render, a API "dorme" após inatividade e a primeira requisição leva cerca de 1 minuto. No plano gratuito do Neon, o banco também dorme após 5 minutos sem uso, e projetos parados por 90 dias podem ser apagados. Faça backup se os dados forem importantes.
 
 ---
 

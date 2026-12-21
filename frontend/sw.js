@@ -7,7 +7,7 @@
 //   página "Meus ingressos", separados por conta, e apagados ao sair.
 //
 // Ao mudar a lista abaixo, troque a VERSAO para os aparelhos baixarem de novo.
-const VERSAO = "ticketdrop-v5";
+const VERSAO = "ticketdrop-v6";
 const QR_LIB = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
 const ARQUIVOS = ["meus-ingressos.html", "index.html", "evento.html", "conta.html", "css/style.css", "js/api.js", "img/icone.svg", "img/icone-32.png", "img/icone-192.png", "manifest.webmanifest", "privacidade.html"];
 
