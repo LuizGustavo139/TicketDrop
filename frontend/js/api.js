@@ -32,8 +32,13 @@ document.addEventListener("DOMContentLoaded", () => {
   if (document.querySelector(".rodape")) return;
   const rodape = document.createElement("footer");
   rodape.className = "rodape";
-  rodape.innerHTML = '<div class="in"><span>Ingressos · projeto acadêmico</span>' +
-    '<nav aria-label="Rodapé"><a href="privacidade.html">Privacidade e termos de uso</a><a href="privacidade.html#contato">Contato</a></nav></div>';
+  rodape.innerHTML =
+    '<div class="in rodape-principal">' +
+      '<div class="rodape-marca"><a class="marca" href="index.html">Ingressos</a>' +
+        "<p>Compre ingressos e apresente o QR Code na entrada, até sem internet.</p></div>" +
+      '<nav aria-label="Rodapé"><strong>Ajuda</strong><a href="privacidade.html">Privacidade e termos de uso</a><a href="privacidade.html#contato">Contato</a></nav>' +
+      '<p class="rodape-creditos">© ' + new Date().getFullYear() + " Ingressos · Projeto de Luiz Gustavo e Mariana Abrantes</p>" +
+    "</div>";
   document.body.appendChild(rodape);
 });
 
