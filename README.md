@@ -8,7 +8,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 
 | | Link |
 |---|---|
-| 🌐 Site | https://ticketdrop.onrender.com |
+| 🌐 Site | https://ticketdrop-app.onrender.com |
 | 📖 Documentação da API (Swagger) | https://sistema-ingresso-api.onrender.com/docs |
 
 > ⏳ O projeto roda no plano gratuito do Render. Se ficar parado, a primeira requisição pode levar cerca de 1 minuto para responder (o serviço está "acordando").
