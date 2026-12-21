@@ -1,5 +1,7 @@
 # 🎟️ Sistema de Ingressos
 
+[![Testes](https://github.com/LuizGustavo139/sistema-ingresso/actions/workflows/testes.yml/badge.svg?branch=main)](https://github.com/LuizGustavo139/sistema-ingresso/actions/workflows/testes.yml)
+
 Sistema web para **venda e validação de ingressos de eventos**. Organizadores criam eventos e lotes de ingressos, clientes compram e recebem ingressos com QR Code único, e a entrada é validada por leitura do código (uso único).
 
 O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** e **frontend em HTML, CSS e JavaScript puro**.
@@ -99,6 +101,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 
 ```
 sistema-ingresso/
+├── .github/workflows/
+│   └── testes.yml               # testes automáticos no GitHub
 ├── backend/
 │   ├── app/
 │   │   ├── routers/
@@ -298,7 +302,9 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Os testes também aplicam as migrações do Alembic do zero, então servem para conferir que elas funcionam. Em CI, dá para passar o banco pela variável `TEST_DATABASE_URL` em vez do arquivo.
+Os testes também aplicam as migrações do Alembic do zero, então servem para conferir que elas funcionam.
+
+**No GitHub, eles rodam sozinhos** a cada push na `main` e em cada pull request (`.github/workflows/testes.yml`), com um PostgreSQL temporário. O resultado aparece na aba **Actions** e no selo no topo desta página. Lá o banco é passado pela variável `TEST_DATABASE_URL`, em vez do arquivo `.env.test`.
 
 ---
 
