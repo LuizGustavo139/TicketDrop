@@ -127,9 +127,28 @@ def capturar_emails_de_compra(monkeypatch):
     monkeypatch.setattr(rotas_pedidos, "enviar_ingressos", lambda *args: EMAILS_COMPRA.append(args))
 
 
+class ClienteDeTeste(TestClient):
+    """Nas compras sem nenhum `convidados`, preenche nomes sozinho.
+
+    Assim os testes que só querem comprar vários ingressos não precisam inventar nomes.
+    Quem quer testar a regra dos nomes manda `convidados` (mesmo vazio) em algum item.
+    """
+
+    def post(self, url, *args, json=None, **kwargs):
+        if url == "/pedidos" and isinstance(json, dict) and isinstance(json.get("itens"), list):
+            itens = json["itens"]
+            if itens and all(isinstance(i, dict) and "convidados" not in i for i in itens):
+                n = itertools.count(1)
+                json = {**json, "itens": [
+                    {**item, "convidados": [f"Convidado {next(n)}" for _ in range(item.get("quantidade", 1) - (pos == 0))]}
+                    for pos, item in enumerate(itens)
+                ]}
+        return super().post(url, *args, json=json, **kwargs)
+
+
 @pytest.fixture
 def client():
-    with TestClient(app) as c:
+    with ClienteDeTeste(app) as c:
         yield c
 
 

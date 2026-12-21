@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, StringConstraints, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.categorias import Categoria
 
@@ -229,6 +229,7 @@ class EventoCriar(BaseModel):
     # Sem fuso informado, assume horário de Brasília (-03:00)
     data_hora: datetime = Field(examples=["2027-03-20T20:00:00"])
     categoria: Categoria | None = Field(default=None, description="Veja GET /eventos/categorias")
+    limite_por_pessoa: int = Field(default=10, ge=1, le=10, description="Ingressos que cada conta pode ter no evento")
 
 
 class EventoAtualizar(BaseModel):
@@ -240,6 +241,7 @@ class EventoAtualizar(BaseModel):
     data_hora: datetime | None = None
     status: Literal["rascunho", "publicado", "cancelado", "encerrado"] | None = None
     categoria: Categoria | None = Field(default=None, description="Envie null para tirar a categoria")
+    limite_por_pessoa: int | None = Field(default=None, ge=1, le=10)
 
 
 class EventoResposta(BaseModel):
@@ -253,6 +255,7 @@ class EventoResposta(BaseModel):
     data_hora: datetime
     status: str
     categoria: str | None = None
+    limite_por_pessoa: int = Field(default=10, description="Ingressos que cada conta pode ter no evento")
     capa_url: str | None = Field(
         default=None, description="Caminho da imagem de capa na API (some o endereço da API na frente), ou nulo"
     )
@@ -260,9 +263,17 @@ class EventoResposta(BaseModel):
 
 
 # ------------------------------------------------------ Pedidos e ingressos
+NomeConvidado = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+
+
 class ItemPedido(BaseModel):
     tipo_ingresso_id: int = Field(description="ID do tipo de ingresso (veja em `tipos_ingresso` do evento)", examples=[1])
     quantidade: int = Field(ge=1, le=10, description="De 1 a 10 por tipo de ingresso", examples=[2])
+    convidados: list[NomeConvidado] = Field(
+        default=[], max_length=10,
+        description="Nome de quem vai usar cada ingresso. Em cada compra, só um ingresso por evento pode ficar sem nome (o seu).",
+        examples=[["Ana Souza"]],
+    )
 
 
 class PedidoCriar(BaseModel):
@@ -297,6 +308,7 @@ class IngressoDetalhe(BaseModel):
     status: str
     usado_em: datetime | None
     preco_pago: Decimal = Field(description="Preço pago na compra (não muda se o organizador alterar o preço depois)")
+    nome_convidado: str | None = Field(default=None, description="Para quem é o ingresso, quando não é de quem o tem na conta")
     cancelavel_ate: datetime | None = Field(
         default=None, description="Até quando quem comprou pode cancelar este ingresso (nulo = não pode)"
     )
@@ -349,6 +361,7 @@ class Placar(BaseModel):
 class ValidacaoResposta(BaseModel):
     mensagem: str
     dono: str = Field(description="Nome de quem tem o ingresso (para conferir na portaria)")
+    convidado: str | None = Field(default=None, description="Nome do convidado, se o ingresso for para outra pessoa")
     ingresso: IngressoDetalhe
     placar: Placar
 
@@ -362,6 +375,7 @@ class Comprador(BaseModel):
     usado_em: datetime | None
     comprado_em: datetime
     nome: str = Field(description="Quem tem o ingresso agora")
+    convidado: str | None = Field(default=None, description="Para quem é o ingresso, se foi comprado para outra pessoa")
     email: str
     comprado_por: str | None = Field(default=None, description="Quem comprou, se o ingresso foi transferido")
 

@@ -48,6 +48,8 @@ class Evento(Base):
     data_hora: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), server_default="rascunho")
     categoria: Mapped[str | None] = mapped_column(String(20))  # veja app/categorias.py
+    # Quantos ingressos cada conta pode ter neste evento, somando todas as compras (1 a 10)
+    limite_por_pessoa: Mapped[int] = mapped_column(server_default="10", default=10)
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -154,6 +156,8 @@ class Ingresso(Base):
     usado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Preço no momento da compra: o relatório usa este valor, não o preço atual do tipo
     preco_pago: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Nome de quem vai usar o ingresso, quando não é quem comprou (nulo = o próprio dono)
+    nome_convidado: Mapped[str | None] = mapped_column(String(100))
 
     pedido: Mapped["Pedido"] = relationship(back_populates="ingressos")
     tipo_ingresso: Mapped["TipoIngresso"] = relationship()

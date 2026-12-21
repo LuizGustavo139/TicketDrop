@@ -56,6 +56,9 @@ CREATE TABLE eventos (
   -- Quando a capa foi trocada pela última vez (nulo = sem capa)
   capa_atualizada_em TIMESTAMPTZ,
   -- Categoria (veja backend/app/categorias.py); nulo = sem categoria
+  -- Quantos ingressos cada conta pode ter no evento, somando todas as compras
+  limite_por_pessoa INT NOT NULL DEFAULT 10
+                  CONSTRAINT eventos_limite_por_pessoa_check CHECK (limite_por_pessoa BETWEEN 1 AND 10),
   categoria       VARCHAR(20)
                   CONSTRAINT eventos_categoria_check
                   CHECK (categoria IN ('show', 'festa', 'teatro', 'comedia', 'esporte', 'curso', 'infantil', 'outro'))
@@ -140,7 +143,9 @@ CREATE TABLE ingressos (
   preco_pago        NUMERIC(10,2) NOT NULL
                     CONSTRAINT ingressos_preco_pago_check CHECK (preco_pago >= 0),
   -- Quem tem o ingresso agora (começa como quem comprou; muda numa transferência)
-  dono_id           INT NOT NULL REFERENCES usuarios(id)
+  dono_id           INT NOT NULL REFERENCES usuarios(id),
+  -- Nome de quem vai usar o ingresso, quando não é quem comprou
+  nome_convidado    VARCHAR(100)
 );
 
 CREATE INDEX idx_ingressos_pedido ON ingressos (pedido_id);

@@ -171,4 +171,4 @@ def test_compras_simultaneas_da_mesma_pessoa_respeitam_o_limite(client, novo_usu
     assert codigos.count(201) == 2  # 4 + 4 = 8; a terceira passaria de 10
     with engine.connect() as c:
         assert c.execute(text("SELECT count(*) FROM ingressos")).scalar_one() == 8
-    assert rotas_pedidos.MAX_POR_PESSOA == 10
+    assert client.get(f"/eventos/{evento['id']}").json()["limite_por_pessoa"] == 10  # o padrão

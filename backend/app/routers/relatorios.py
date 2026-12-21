@@ -209,7 +209,7 @@ def calcular_placar(db: Session, evento: Evento, ultimas: int = 8) -> Placar:
         .where(TipoIngresso.evento_id == evento.id, Pedido.status == "pago")
     ).one()
     recentes = db.execute(
-        select(Usuario.nome, TipoIngresso.nome, Ingresso.usado_em)
+        select(func.coalesce(Ingresso.nome_convidado, Usuario.nome), TipoIngresso.nome, Ingresso.usado_em)
         .select_from(Ingresso)
         .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
         .join(Usuario, Ingresso.dono_id == Usuario.id)
@@ -278,6 +278,7 @@ def compradores(
             usado_em=ing.usado_em,
             comprado_em=comprado_em,
             nome=nome,
+            convidado=ing.nome_convidado,
             email=email,
             comprado_por=nome_comprador if id_comprador != ing.dono_id else None,
         )

@@ -18,8 +18,8 @@ from app.vendas import buscar_cupom, preco_com_cupom
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
-MAX_POR_TIPO = 10    # por compra, em cada tipo de ingresso
-MAX_POR_PESSOA = 10  # por evento, somando todas as compras da pessoa
+MAX_POR_TIPO = 10  # por compra, em cada tipo de ingresso
+# O limite por pessoa em cada evento é escolhido pelo organizador (eventos.limite_por_pessoa)
 
 # Carrega o pedido já com ingressos, tipos, eventos e cupom (evita consultas extras na resposta)
 _CARREGAR_TUDO = (
@@ -63,8 +63,11 @@ def criar_pedido(
     O SELECT ... FOR UPDATE trava as linhas dos lotes, então duas pessoas nunca
     conseguem comprar o mesmo último ingresso ao mesmo tempo.
 
-    Cada pessoa pode ter no máximo MAX_POR_PESSOA ingressos por evento, somando
-    todas as suas compras (ingressos cancelados não contam).
+    Cada pessoa pode ter no máximo `limite_por_pessoa` ingressos do evento (o organizador
+    escolhe, de 1 a 10), somando todas as suas compras (cancelados não contam).
+
+    Em cada compra, só um ingresso por evento pode ficar sem nome: é o de quem compra.
+    Os outros precisam do nome do convidado, em `convidados`.
 
     Com `cupom`, UM ingresso (o mais caro da compra) sai com desconto no `preco_pago`.
     Cada conta usa um cupom por evento.
@@ -75,8 +78,12 @@ def criar_pedido(
     """
     # Junta itens repetidos do mesmo tipo
     quantidades: dict[int, int] = defaultdict(int)
+    nomes: dict[int, list[str]] = defaultdict(list)
     for item in dados.itens:
         quantidades[item.tipo_ingresso_id] += item.quantidade
+        nomes[item.tipo_ingresso_id] += item.convidados
+    if any(len(nomes[t]) > qtd for t, qtd in quantidades.items()):
+        raise HTTPException(422, "Há mais nomes de convidados do que ingressos")
     if any(qtd > MAX_POR_TIPO for qtd in quantidades.values()):
         raise HTTPException(422, f"Máximo de {MAX_POR_TIPO} ingressos por tipo")
 
@@ -129,6 +136,14 @@ def criar_pedido(
                 )
             total += tipo.preco * qtd
 
+        sem_nome: dict[int, int] = defaultdict(int)
+        for tipo in tipos:
+            sem_nome[tipo.evento_id] += quantidades[tipo.id] - len(nomes[tipo.id])
+        if any(n > 1 for n in sem_nome.values()):
+            raise HTTPException(
+                422, "Informe o nome de cada convidado: em cada compra, só um ingresso pode ficar sem nome (o seu)"
+            )
+
         _conferir_limite_por_pessoa(db, usuario, tipos, quantidades, eventos)
 
         cupom, mais_caro, preco_do_mais_caro = None, None, None
@@ -156,6 +171,7 @@ def criar_pedido(
         for tipo in tipos:
             qtd = quantidades[tipo.id]
             tipo.quantidade_vendida += qtd
+            sem_nome_aqui = qtd - len(nomes[tipo.id])  # 0 ou 1: o ingresso de quem compra vem primeiro
             for n in range(qtd):
                 com_cupom = tipo is mais_caro and n == 0  # o desconto vale em um ingresso só
                 pedido.ingressos.append(
@@ -163,6 +179,7 @@ def criar_pedido(
                         tipo_ingresso_id=tipo.id,
                         preco_pago=preco_do_mais_caro if com_cupom else tipo.preco,
                         dono_id=usuario.id,
+                        nome_convidado=nomes[tipo.id][n - sem_nome_aqui] if n >= sem_nome_aqui else None,
                     )
                 )
 
@@ -188,11 +205,14 @@ def _resumo_do_pedido(pedido: Pedido) -> dict:
             "local": evento.local,
             "itens": {},
             "codigos": [],
+            "convidados": {},
         })
         item = ev["itens"].setdefault(tipo.nome, [0, Decimal("0")])
         item[0] += 1
         item[1] += ingresso.preco_pago
         ev["codigos"].append(str(ingresso.codigo_qr))
+        if ingresso.nome_convidado:
+            ev["convidados"][str(ingresso.codigo_qr)] = ingresso.nome_convidado
     return {
         "numero": pedido.id,
         "total": formatar_brl(pedido.valor_total),
@@ -216,11 +236,13 @@ def enviar_ingressos(email: str, nome: str, resumo: dict) -> None:
             f"{ev['quando']} · {ev['local']}",
             *itens,
             "Códigos:",
-            *[f"  {c}" for c in ev["codigos"]],
+            *[f"  {c}" + (f" (para {ev['convidados'][c]})" if c in ev.get("convidados", {}) else "") for c in ev["codigos"]],
             "",
         ]
         codigos_html = "".join(
-            f'<div style="font:13px monospace;color:#1a2040;padding:2px 0">{html.escape(c)}</div>' for c in ev["codigos"]
+            f'<div style="font:13px monospace;color:#1a2040;padding:2px 0">{html.escape(c)}'
+            + (f' <span style="font-family:Arial,sans-serif;color:#5b647f">para {html.escape(ev["convidados"][c])}</span>' if c in ev.get("convidados", {}) else "")
+            + "</div>" for c in ev["codigos"]
         )
         blocos.append(
             '<div style="margin:0 0 16px;padding:14px 16px;border-radius:12px;background:#fff8dc">'
@@ -275,12 +297,13 @@ def _conferir_limite_por_pessoa(db: Session, usuario: Usuario, tipos, quantidade
     )
     for evento_id, qtd in pedindo.items():
         tem = ja_tem.get(evento_id, 0)
-        if tem + qtd > MAX_POR_PESSOA:
-            restam = MAX_POR_PESSOA - tem
+        limite = eventos[evento_id].limite_por_pessoa
+        if tem + qtd > limite:
+            restam = limite - tem
             detalhe = f"Você já tem {tem}; ainda pode comprar {restam}." if restam > 0 else f"Você já tem {tem}."
             raise HTTPException(
                 409,
-                f"Limite de {MAX_POR_PESSOA} ingressos por pessoa em '{eventos[evento_id].titulo}'. {detalhe}",
+                f"Limite de {limite} ingresso{'s' if limite > 1 else ''} por pessoa em '{eventos[evento_id].titulo}'. {detalhe}",
             )
 
 

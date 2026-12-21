@@ -11,7 +11,6 @@ from app.config import settings
 from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_atual
 from app.models import Ingresso, Pedido, TipoIngresso, Transferencia, Usuario
-from app.routers.pedidos import MAX_POR_PESSOA
 from app.routers.relatorios import calcular_placar
 from app.schemas import IngressoDetalhe, IngressoTransferido, TransferirIngresso, ValidacaoResposta, ValidarIngresso
 from app.utils import com_fuso, formatar_brl, formatar_data_br
@@ -118,7 +117,8 @@ def validar_ingresso(
         if ingresso.status == "usado":
             quando = formatar_data_br(ingresso.usado_em) if ingresso.usado_em else ""
             dono = db.get(Usuario, ingresso.dono_id)
-            raise HTTPException(409, f"Ingresso já utilizado em {quando} ({dono.nome})".replace("em  (", "("))
+            quem = ingresso.nome_convidado or dono.nome
+            raise HTTPException(409, f"Ingresso já utilizado em {quando} ({quem})".replace("em  (", "("))
 
         ingresso.status = "usado"
         ingresso.usado_em = datetime.now(timezone.utc)
@@ -137,6 +137,7 @@ def validar_ingresso(
     return ValidacaoResposta(
         mensagem="Entrada liberada",
         dono=dono.nome,
+        convidado=ingresso.nome_convidado,
         ingresso=ingresso,
         placar=calcular_placar(db, ingresso.tipo_ingresso.evento),
     )
@@ -173,7 +174,8 @@ def avisar_transferencia(email: str, nome: str, de: str, evento: str, quando: st
     description=(
         "Passa um ingresso válido para a conta do e-mail informado. O ingresso ganha um "
         "código QR novo: o antigo deixa de valer. Quem recebe é avisado por e-mail. "
-        f"Quem recebe também precisa respeitar o limite de {MAX_POR_PESSOA} ingressos por evento."
+        "Quem recebe também precisa respeitar o limite de ingressos por pessoa do evento. "
+        "O nome de convidado do ingresso é apagado: ele passa a ser de quem recebeu."
     ),
     responses={
         404: {"description": "Ingresso não encontrado, ou não existe conta com esse e-mail"},
@@ -225,8 +227,8 @@ def transferir_ingresso(
                 TipoIngresso.evento_id == evento.id,
             )
         )
-        if ja_tem + 1 > MAX_POR_PESSOA:
-            raise HTTPException(409, f"Essa pessoa já tem {ja_tem} ingressos deste evento (limite de {MAX_POR_PESSOA}).")
+        if ja_tem + 1 > evento.limite_por_pessoa:
+            raise HTTPException(409, f"Essa pessoa já tem {ja_tem} ingresso(s) deste evento (limite de {evento.limite_por_pessoa}).")
 
         db.add(Transferencia(
             ingresso_id=ingresso.id,
@@ -236,6 +238,7 @@ def transferir_ingresso(
         ))
         ingresso.dono_id = destino.id
         ingresso.codigo_qr = uuid.uuid4()  # o QR antigo deixa de existir
+        ingresso.nome_convidado = None  # agora o ingresso é de quem recebeu
         aviso = (destino.email, destino.nome, usuario.nome, evento.titulo, formatar_data_br(evento.data_hora), tipo.nome)
         db.commit()
     except Exception:

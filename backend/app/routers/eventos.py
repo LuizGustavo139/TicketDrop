@@ -266,6 +266,7 @@ def criar_evento(
         local=dados.local,
         data_hora=_exigir_data_futura(dados.data_hora),
         categoria=dados.categoria,
+        limite_por_pessoa=dados.limite_por_pessoa,
         status="rascunho",
     )
     db.add(evento)
