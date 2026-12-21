@@ -26,7 +26,7 @@ function comCupom(preco) {
     ? Math.round(Number((centavos * (100 - v) / 100).toFixed(6))) / 100
     : Math.max(0, centavos - Math.round(v * 100)) / 100;
 }
-const descontoTexto = (c) => (c.tipo === "percentual" ? Number(c.valor).toLocaleString("pt-BR") + "% de desconto" : brl(c.valor) + " de desconto por ingresso");
+const descontoTexto = (c) => (c.tipo === "percentual" ? Number(c.valor).toLocaleString("pt-BR") + "% de desconto" : brl(c.valor) + " de desconto");
 
 function situacao(e) {
   const passou = new Date(e.data_hora) <= new Date();
@@ -121,7 +121,7 @@ function desenharCupom(erro = "", digitado = "") {
   const el = $("cupom");
   if (!el) return;
   el.innerHTML = cupom
-    ? '<div class="cupom-ok"><span><b>' + esc(cupom.codigo) + "</b> " + descontoTexto(cupom) + '</span><button class="btn-texto" type="button" id="cupom-tirar">Remover</button></div>'
+    ? '<div class="cupom-ok"><span><b>' + esc(cupom.codigo) + "</b> " + descontoTexto(cupom) + ' em 1 ingresso<small>Um cupom por conta. Vale no ingresso mais caro da compra.</small></span><button class="btn-texto" type="button" id="cupom-tirar">Remover</button></div>'
     : '<form id="f-cupom" novalidate><input id="cupom-codigo" maxlength="30" placeholder="Cupom de desconto" aria-label="Cupom de desconto" autocomplete="off" autocapitalize="characters" value="' + esc(digitado) + '"><button class="btn sec">Aplicar</button></form>' +
       (erro ? '<small class="cupom-erro" role="alert">' + esc(erro) + "</small>" : "");
 }
@@ -143,7 +143,8 @@ $("evento").onsubmit = async (ev) => {
 function atualizarTotal() {
   const itens = itensEscolhidos();
   const cheio = itens.reduce((soma, i) => soma + i.preco * i.quantidade, 0);
-  const total = itens.reduce((soma, i) => soma + comCupom(i.preco) * i.quantidade, 0);
+  const maisCaro = Math.max(0, ...itens.map((i) => i.preco));
+  const total = cheio - (maisCaro - comCupom(maisCaro)); // o cupom vale em um ingresso só
   const qtd = itens.reduce((soma, i) => soma + i.quantidade, 0);
   if ($("total")) $("total").innerHTML = (total < cheio ? "<s>" + brl(cheio) + "</s> " : "") + brl(total);
   const b = $("comprar");

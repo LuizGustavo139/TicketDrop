@@ -110,7 +110,7 @@ $("contas-tipo").onchange = () => carregadores.contas();
 $("contas-corpo").onclick = async (ev) => {
   const b = ev.target.closest("[data-conta]"); if (!b) return;
   const nome = b.closest("tr").querySelector("b").textContent;
-  if (b.dataset.acao === "desativar" && !confirm("Desativar a conta de " + nome + "?\n\nA pessoa não consegue mais entrar e os logins abertos param de valer. Os ingressos dela continuam valendo.")) return;
+  if (b.dataset.acao === "desativar" && !confirm("Desativar a conta de " + nome + "?\n\nA pessoa não consegue mais entrar e os logins abertos param de valer. Os ingressos dela continuam valendo, mas ela não recebe aviso por e-mail se um evento for cancelado.")) return;
   b.disabled = true;
   try {
     await api("/admin/usuarios/" + b.dataset.conta + "/" + b.dataset.acao, { metodo: "POST" });

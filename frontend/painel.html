@@ -140,7 +140,7 @@ function formTipo(e) {
 }
 
 // ---------- Cupons de um evento ----------
-const descontoCupom = (c) => (c.tipo === "percentual" ? Number(c.valor).toLocaleString("pt-BR") + "%" : brl(c.valor) + " por ingresso");
+const descontoCupom = (c) => (c.tipo === "percentual" ? Number(c.valor).toLocaleString("pt-BR") + "%" : brl(c.valor));
 function linhaCupom(c) {
   const vencido = c.valido_ate && new Date(c.valido_ate) <= new Date();
   const esgotado = c.limite_usos !== null && c.usos >= c.limite_usos;
@@ -155,11 +155,12 @@ function formCupom(id) {
   return '<form class="novo-tipo" data-acao="novo-cupom">' +
     '<div class="campo"><label for="cc-' + id + '">Código</label><input id="cc-' + id + '" class="cupom-cod" name="codigo" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_\\-]+" title="Letras sem acento, números, - ou _" autocomplete="off" placeholder="Ex.: AMIGOS10"></div>' +
     '<div class="novo-tipo-grid">' +
-      '<div class="campo"><label for="ct-' + id + '">Tipo de desconto</label><select id="ct-' + id + '" name="tipo"><option value="percentual">Porcentagem (%)</option><option value="valor">Reais (R$) por ingresso</option></select></div>' +
+      '<div class="campo"><label for="ct-' + id + '">Tipo de desconto</label><select id="ct-' + id + '" name="tipo"><option value="percentual">Porcentagem (%)</option><option value="valor">Reais (R$)</option></select></div>' +
       '<div class="campo"><label for="cv-' + id + '">Desconto</label><input id="cv-' + id + '" name="valor" type="number" min="0.01" max="100" step="0.01" required placeholder="Ex.: 10"></div>' +
-      '<div class="campo"><label for="cl-' + id + '">Limite de compras <span class="opcional">(opcional)</span></label><input id="cl-' + id + '" name="limite" type="number" min="1" max="1000000" step="1" placeholder="Sem limite"></div>' +
+      '<div class="campo"><label for="cl-' + id + '">Limite de usos <span class="opcional">(opcional)</span></label><input id="cl-' + id + '" name="limite" type="number" min="1" max="1000000" step="1" placeholder="Sem limite"></div>' +
       '<div class="campo"><label for="cd-' + id + '">Válido até <span class="opcional">(opcional)</span></label><input id="cd-' + id + '" name="validade" type="datetime-local"></div>' +
     "</div>" +
+    '<p class="dica">Cada conta usa um cupom por evento, e o desconto vale em 1 ingresso (o mais caro da compra).</p>' +
     '<div class="novo-tipo-acoes"><button class="btn sec" type="button" data-acao="cupom-fechar">Cancelar</button><button class="btn">Criar cupom</button></div></form>';
 }
 function secaoCupons(id) {

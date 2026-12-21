@@ -441,6 +441,8 @@ a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-dec
 .evp-cupom input{flex:1;min-width:0;height:42px;padding:0 12px;border:1.5px solid var(--linha);border-radius:10px}
 .evp-cupom .btn{padding:0 16px;border-radius:10px}
 .cupom-ok{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px 8px 14px;border-radius:10px;background:#e3f5e9;color:var(--ok);font-size:.92rem}
+.cupom-ok small{display:block;font-size:.8rem}
+.novo-tipo>.dica{margin:12px 0 0}
 .cupom-erro{display:block;margin-top:6px;color:var(--erro);font-weight:600}
 .evp-total s{margin-right:4px;color:var(--suave);font-weight:400;font-size:.95rem}
 .evp-tipo small{display:block}
