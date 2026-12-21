@@ -22,6 +22,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Busca por nome ou cidade, filtros por **categoria** (shows, teatro, cursos...) e **período** (hoje, fim de semana, próximos 7 dias, este mês) e botão "Carregar mais" (20 por vez). Os filtros ficam no endereço da página, então dá para compartilhar uma busca
 - **Instalar como aplicativo** no celular ou computador (Chrome, Edge e Android mostram um convite; no iPhone, pelo menu Compartilhar → Adicionar à Tela de Início)
 - Compra de ingressos (até 10 por pessoa em cada evento, somando todas as compras)
+- **Cupom de desconto** na compra, com o total atualizado antes de confirmar
+- **Cancelar um ingresso** que comprou, até 24 horas antes do evento (a vaga volta para a venda)
 - Aviso por e-mail se o evento for cancelado
 - Página própria de cada evento (`evento.html?id=...`), com botões para compartilhar e enviar pelo WhatsApp
 - E-mail com os ingressos (resumo e códigos) logo depois da compra
@@ -34,6 +36,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Cadastro sujeito a **aprovação de um administrador** (até lá, a conta funciona como cliente)
 - Criação de eventos (nascem como `rascunho`)
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade, direto no painel (a quantidade não pode ficar abaixo do já vendido)
+- **Período de venda** por ingresso (opcional): o lote abre e fecha sozinho nas datas marcadas, então dá para programar 1º e 2º lote
+- **Cupons de desconto** por evento, em porcentagem ou em reais por ingresso, com limite de compras e validade opcionais; dá para desativar e reativar
 - Edição do evento (nome, descrição, local e data) numa janela no painel
 - **Imagem de capa** do evento: escolhida ao criar ou na edição (também em eventos já publicados), reduzida no navegador antes do envio e exibida na lista e na página do evento
 - Publicação, cancelamento e exclusão de eventos
@@ -66,10 +70,12 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - `SELECT ... FOR UPDATE` trava os lotes, então duas pessoas **nunca compram o mesmo último ingresso** ao mesmo tempo.
 - Cada ingresso tem um `codigo_qr` único (UUID) e só pode ser **usado uma vez**.
 - Um evento só pode ser publicado se tiver pelo menos um tipo de ingresso.
-- Eventos com ingressos vendidos não podem ser apagados, apenas cancelados.
+- Eventos com ingressos vendidos (mesmo que cancelados depois) não podem ser apagados, apenas cancelados.
 - **Cancelar é definitivo**: os ingressos ainda não usados são cancelados e cada comprador recebe um e-mail. O evento não pode voltar a ser publicado.
 - Um evento publicado vira **encerrado** automaticamente 12 horas depois do horário de início (e também não muda mais de situação).
 - Cada pessoa pode ter no máximo **10 ingressos por evento**, somando todas as compras (cancelados não contam). Compras simultâneas da mesma pessoa são processadas uma de cada vez para o limite não ser driblado.
+- **Cupom:** um uso equivale a uma compra. O desconto entra no preço de cada ingresso, então a receita do relatório já considera o que foi pago. Compras simultâneas não passam do limite de usos.
+- **Cancelamento pelo cliente:** só quem comprou pode cancelar (quem recebeu por transferência, não). Se todos os ingressos da compra forem cancelados, o uso do cupom também volta.
 - Rascunhos só são visíveis para o organizador dono.
 - O **pagamento é simulado**: o pedido já nasce como `pago`.
 
@@ -99,6 +105,7 @@ sistema-ingresso/
 │   │   │   ├── admin.py         # aprovação de organizadores
 │   │   │   ├── auth.py          # cadastro, login, limite de tentativas e redefinição de senha
 │   │   │   ├── eventos.py       # eventos e tipos de ingresso
+│   │   │   ├── cupons.py        # cupons de desconto
 │   │   │   ├── pedidos.py       # compra de ingressos
 │   │   │   ├── ingressos.py     # meus ingressos e validação do QR
 │   │   │   └── relatorios.py    # relatórios do organizador
@@ -111,6 +118,7 @@ sistema-ingresso/
 │   │   ├── schemas.py           # entrada e saída da API (Pydantic)
 │   │   ├── email.py             # envio de e-mail (Brevo, SMTP ou terminal)
 │   │   ├── security.py          # hash de senha, JWT e códigos
+│   │   ├── vendas.py            # regras de cupom e devolução de vagas
 │   │   └── utils.py             # fuso horário e formatação de datas
 │   ├── migrations/              # migrações do banco (Alembic)
 │   ├── tests/                   # testes automatizados (pytest)
@@ -148,8 +156,9 @@ sistema-ingresso/
 |---|---|
 | `usuarios` | nome, e-mail, hash da senha, tipo (`cliente`, `organizador` ou `admin`), `organizador_status`, `senha_alterada_em`, `ativo`, `termos_aceitos_em`, `excluido_em` |
 | `eventos` | título, descrição, local, data, status, organizador |
-| `tipos_ingresso` | nome, preço, quantidade total e vendida |
-| `pedidos` | usuário, valor total, status |
+| `tipos_ingresso` | nome, preço, quantidade total e vendida, período de venda (`vendas_inicio`, `vendas_fim`) |
+| `cupons` | evento, código, tipo (`percentual` ou `valor`), valor, limite e quantidade de usos, validade, ativo |
+| `pedidos` | usuário, valor total (já com desconto), desconto, cupom usado, status |
 | `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra), `dono_id` (quem tem o ingresso agora) |
 | `transferencias` | histórico de transferências de ingresso (de quem, para quem, quando) |
 | `capas_evento` | imagem de capa de cada evento (formato e conteúdo) |
@@ -276,7 +285,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 162 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 187 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -344,9 +353,13 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | PUT / DELETE | `/eventos/{id}/capa` | organizador | Envia/troca ou remove a capa (JPEG, PNG ou WebP, até 2 MB) |
 | GET | `/eventos/{id}/capa` | público | Imagem de capa do evento |
 | PATCH / DELETE | `/eventos/{id}/tipos-ingresso/{tipo_id}` | organizador | Edita ou apaga tipo de ingresso |
-| POST | `/pedidos` | logado | Compra ingressos |
+| GET / POST | `/eventos/{id}/cupons` | organizador | Lista ou cria cupons |
+| PATCH / DELETE | `/eventos/{id}/cupons/{cupom_id}` | organizador | Edita, desativa ou apaga um cupom |
+| POST | `/eventos/{id}/cupons/conferir` | logado | Confere um cupom antes da compra |
+| POST | `/pedidos` | logado | Compra ingressos (aceita `cupom`) |
 | GET | `/pedidos/meus` | logado | Pedidos do usuário |
 | GET | `/ingressos/meus` | logado | Ingressos do usuário (comprados ou recebidos) |
+| POST | `/ingressos/{id}/cancelar` | logado | Cancela um ingresso comprado (até 24 horas antes) |
 | POST | `/ingressos/{id}/transferir` | logado | Transfere um ingresso para outra conta pelo e-mail |
 | PATCH | `/auth/eu` | logado | Altera o nome |
 | DELETE | `/auth/eu` | logado | Exclui a conta (exige a senha) |
