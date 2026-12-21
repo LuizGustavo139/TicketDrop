@@ -60,7 +60,7 @@ def com_smtp(monkeypatch):
     monkeypatch.setattr(settings, "smtp_porta", 587)
     monkeypatch.setattr(settings, "smtp_usuario", "robo@exemplo.com")
     monkeypatch.setattr(settings, "smtp_senha", "senha-app")
-    monkeypatch.setattr(settings, "smtp_remetente", "Ingressos <robo@exemplo.com>")
+    monkeypatch.setattr(settings, "smtp_remetente", "TicketDrop <robo@exemplo.com>")
     monkeypatch.setattr(smtplib, "SMTP", SMTPFalso)
     monkeypatch.setattr(smtplib, "SMTP_SSL", SMTPFalso)
     monkeypatch.setattr(SMTPFalso, "recursos", {})
@@ -79,7 +79,7 @@ def test_com_smtp_usa_starttls_login_e_envia(com_smtp):
     assert (smtp.host, smtp.porta) == ("smtp.exemplo.com", 587)
     assert smtp.chamadas == ["starttls", ("login", "robo@exemplo.com", "senha-app")]
     mensagem = smtp.mensagens[0]
-    assert mensagem["To"] == "ana@teste.com" and mensagem["From"] == "Ingressos <robo@exemplo.com>"
+    assert mensagem["To"] == "ana@teste.com" and mensagem["From"] == "TicketDrop <robo@exemplo.com>"
     assert mensagem["Subject"] == "Olá"
     assert mensagem.get_body("html") is not None and mensagem.get_body("plain") is not None
 
@@ -157,7 +157,7 @@ def com_brevo(monkeypatch):
     pedidos = []
     monkeypatch.setattr(settings, "brevo_api_key", "chave-brevo")
     monkeypatch.setattr(settings, "smtp_host", "smtp.exemplo.com")  # Brevo tem prioridade
-    monkeypatch.setattr(settings, "smtp_remetente", "Ingressos <robo@exemplo.com>")
+    monkeypatch.setattr(settings, "smtp_remetente", "TicketDrop <robo@exemplo.com>")
 
     def urlopen_falso(pedido, timeout=None):
         pedidos.append(pedido)
@@ -174,7 +174,7 @@ def test_brevo_tem_prioridade_e_monta_o_pedido(com_brevo):
     assert pedido.full_url == correio.URL_BREVO and pedido.get_method() == "POST"
     assert pedido.get_header("Api-key") == "chave-brevo"
     corpo = json.loads(pedido.data)
-    assert corpo["sender"] == {"name": "Ingressos", "email": "robo@exemplo.com"}
+    assert corpo["sender"] == {"name": "TicketDrop", "email": "robo@exemplo.com"}
     assert corpo["to"] == [{"email": "ana@teste.com"}]
     assert corpo["subject"] == "Olá" and corpo["textContent"] == "texto" and corpo["htmlContent"] == "<p>html</p>"
     assert correio.envio_configurado()
@@ -206,7 +206,7 @@ def test_smtp_responder_vai_para_o_contato(com_smtp, monkeypatch):
     correio.enviar_email("ana@teste.com", "Olá", "texto")
     mensagem = SMTPFalso.ultimo.mensagens[0]
     assert mensagem["Reply-To"] == "contato@exemplo.com"
-    assert mensagem["From"] == "Ingressos <robo@exemplo.com>"  # quem envia continua o mesmo
+    assert mensagem["From"] == "TicketDrop <robo@exemplo.com>"  # quem envia continua o mesmo
 
 
 def test_smtp_sem_contato_nao_tem_reply_to(com_smtp, monkeypatch):

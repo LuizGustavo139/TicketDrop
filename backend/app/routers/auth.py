@@ -74,13 +74,13 @@ def enviar_codigo_verificacao(email: str, codigo: str) -> None:
         para=email,
         assunto=f"Seu código de verificação: {codigo}",
         texto=(
-            "Olá!\n\nUse este código para confirmar seu e-mail e criar sua conta no Ingressos:\n\n"
+            "Olá!\n\nUse este código para confirmar seu e-mail e criar sua conta no TicketDrop:\n\n"
             f"    {codigo}\n\nEle vale por {minutos} minutos. "
             "Se não foi você que pediu, é só ignorar este e-mail."
         ),
         html=correio.html_simples(
             "Confirme seu e-mail",
-            ["Use este código para criar sua conta no Ingressos:"],
+            ["Use este código para criar sua conta no TicketDrop:"],
             correio.bloco_codigo(codigo),
             [f"Ele vale por {minutos} minutos. Se não foi você que pediu, é só ignorar este e-mail."],
         ),
@@ -343,13 +343,13 @@ def avisar_troca_senha(email: str, nome: str) -> None:
             para=email,
             assunto="Sua senha foi alterada",
             texto=(
-                f"Olá, {nome}!\n\nA senha da sua conta no Ingressos acabou de ser alterada.\n\n"
+                f"Olá, {nome}!\n\nA senha da sua conta no TicketDrop acabou de ser alterada.\n\n"
                 "Se foi você, está tudo certo. Se não foi, use \"Esqueci minha senha\" na tela de "
                 "login para criar uma nova agora mesmo."
             ),
             html=correio.html_simples(
                 "Sua senha foi alterada",
-                [f"Olá, {html.escape(nome)}! A senha da sua conta no Ingressos acabou de ser alterada."],
+                [f"Olá, {html.escape(nome)}! A senha da sua conta no TicketDrop acabou de ser alterada."],
                 "",
                 ["Se foi você, está tudo certo. Se não foi, use <b>Esqueci minha senha</b> na tela de "
                  "login para criar uma nova agora mesmo."],
@@ -404,13 +404,13 @@ def avisar_exclusao(email: str, nome: str) -> None:
             para=email,
             assunto="Sua conta foi excluída",
             texto=(
-                f"Olá, {nome}!\n\nSua conta no Ingressos foi excluída e seus dados pessoais foram apagados. "
+                f"Olá, {nome}!\n\nSua conta no TicketDrop foi excluída e seus dados pessoais foram apagados. "
                 "Ingressos de eventos que ainda não aconteceram foram cancelados.\n\n"
                 "Se não foi você, responda este e-mail ou use o contato da página de privacidade."
             ),
             html=correio.html_simples(
                 "Sua conta foi excluída",
-                [f"Olá, {html.escape(nome)}! Sua conta no Ingressos foi excluída e seus dados pessoais foram apagados.",
+                [f"Olá, {html.escape(nome)}! Sua conta no TicketDrop foi excluída e seus dados pessoais foram apagados.",
                  "Ingressos de eventos que ainda não aconteceram foram cancelados."],
                 "",
                 ["Se não foi você, use o contato da página de privacidade."],

@@ -42,9 +42,9 @@ def enviar_email(para: str, assunto: str, texto: str, html: str | None = None) -
 
 
 def _remetente() -> tuple[str, str]:
-    """(nome, e-mail) a partir de SMTP_REMETENTE, ex.: "Ingressos <eu@gmail.com>"."""
+    """(nome, e-mail) a partir de SMTP_REMETENTE, ex.: "TicketDrop <eu@gmail.com>"."""
     nome, endereco = parseaddr(settings.smtp_remetente or settings.smtp_usuario)
-    return nome or "Ingressos", endereco
+    return nome or "TicketDrop", endereco
 
 
 def _enviar_brevo(para: str, assunto: str, texto: str, html: str | None) -> None:
@@ -150,7 +150,7 @@ def html_simples(titulo: str, antes: list[str], destaque: str = "", depois: list
         '<div style="background:#e9edf3;padding:28px 12px;font-family:Arial,sans-serif">'
         '<div style="max-width:460px;margin:auto;background:#fff;border-radius:16px;overflow:hidden">'
         '<div style="background:#1a2040;color:#fff;padding:20px 24px;font:700 20px Arial,sans-serif">'
-        '<span style="color:#ffd23f">&#9632;</span> Ingressos</div>'
+        '<span style="color:#ffd23f">&#9632;</span> TicketDrop</div>'
         f'<div style="padding:24px"><h1 style="margin:0 0 14px;font-size:22px;color:#1a2040">{titulo}</h1>'
         f"{paragrafos(antes)}{destaque}{paragrafos(depois)}</div></div></div>"
     )

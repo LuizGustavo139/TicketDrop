@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     smtp_porta: int = 587          # 587 (STARTTLS) ou 465 (SSL)
     smtp_usuario: str = ""
     smtp_senha: str = ""
-    smtp_remetente: str = ""       # ex.: "Ingressos <seu.email@gmail.com>"; vazio usa o SMTP_USUARIO
+    smtp_remetente: str = ""       # ex.: "TicketDrop <seu.email@gmail.com>"; vazio usa o SMTP_USUARIO
     # API do Brevo (HTTPS). Se preenchida, tem prioridade sobre o SMTP. Necessária no
     # plano gratuito do Render, que bloqueia SMTP. O remetente vem do SMTP_REMETENTE.
     brevo_api_key: str = ""

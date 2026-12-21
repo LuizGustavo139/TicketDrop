@@ -1,5 +1,5 @@
 -- =====================================================
--- Sistema de Ingressos - Banco de dados (PostgreSQL)
+-- TicketDrop - Banco de dados (PostgreSQL)
 --
 -- ATENÇÃO: quem cria e atualiza as tabelas agora é o Alembic
 -- (backend/migrations). Para um banco novo, rode, de dentro de backend/:

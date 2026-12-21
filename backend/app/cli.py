@@ -49,7 +49,7 @@ def criar_admin() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="python -m app.cli", description="Comandos do Sistema de Ingressos")
+    parser = argparse.ArgumentParser(prog="python -m app.cli", description="Comandos do TicketDrop")
     sub = parser.add_subparsers(dest="comando", required=True)
     sub.add_parser("criar-admin", help="Cria um administrador ou promove uma conta existente")
     args = parser.parse_args()

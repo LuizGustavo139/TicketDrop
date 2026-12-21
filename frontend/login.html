@@ -1,5 +1,5 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ingressos"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>Ingressos — Entrar</title><script src="js/api.js"></script></head><body>
-<header class="topo-site"><div class="in"><a class="marca" href="index.html">Ingressos</a><nav id="nav"></nav></div></header><script>montarNav()</script>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TicketDrop"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>TicketDrop — Entrar</title><script src="js/api.js"></script></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">TicketDrop</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
   <section class="auth">
     <div class="auth-topo">
@@ -95,7 +95,7 @@ function aba(qual, focar = false) {
   for (const [id, ativa] of [["aba-login", login], ["aba-cad", !login]]) {
     $(id).setAttribute("aria-selected", ativa); $(id).tabIndex = ativa ? 0 : -1;
   }
-  document.title = "Ingressos — " + (login ? "Entrar" : "Criar conta");
+  document.title = "TicketDrop — " + (login ? "Entrar" : "Criar conta");
   mostrar($(login ? "f-login" : "f-cad"), login ? -32 : 32, textos[qual], focar);
 }
 $("aba-login").onclick = () => aba("login");

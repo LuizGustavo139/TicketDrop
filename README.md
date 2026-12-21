@@ -1,6 +1,6 @@
-# 🎟️ Sistema de Ingressos
+# 🎟️ TicketDrop
 
-[![Testes](https://github.com/LuizGustavo139/sistema-ingresso/actions/workflows/testes.yml/badge.svg?branch=main)](https://github.com/LuizGustavo139/sistema-ingresso/actions/workflows/testes.yml)
+[![Testes](https://github.com/LuizGustavo139/TicketDrop/actions/workflows/testes.yml/badge.svg?branch=main)](https://github.com/LuizGustavo139/TicketDrop/actions/workflows/testes.yml)
 
 Sistema web para **venda e validação de ingressos de eventos**. Organizadores criam eventos e lotes de ingressos, clientes compram e recebem ingressos com QR Code único, e a entrada é validada por leitura do código (uso único).
 
@@ -8,7 +8,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 
 | | Link |
 |---|---|
-| 🌐 Site | https://sistema-ingresso.onrender.com |
+| 🌐 Site | https://ticketdrop.onrender.com |
 | 📖 Documentação da API (Swagger) | https://sistema-ingresso-api.onrender.com/docs |
 
 > ⏳ O projeto roda no plano gratuito do Render. Se ficar parado, a primeira requisição pode levar cerca de 1 minuto para responder (o serviço está "acordando").
@@ -100,7 +100,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 ## 📁 Estrutura do projeto
 
 ```
-sistema-ingresso/
+TicketDrop/
 ├── .github/workflows/
 │   └── testes.yml               # testes automáticos no GitHub
 ├── backend/
@@ -183,8 +183,8 @@ sistema-ingresso/
 ### 1. Clonar o repositório
 
 ```bash
-git clone https://github.com/LuizGustavo139/sistema-ingresso.git
-cd sistema-ingresso
+git clone https://github.com/LuizGustavo139/TicketDrop.git
+cd TicketDrop
 ```
 
 ### 2. Configurar o backend
@@ -271,7 +271,7 @@ SMTP_HOST=smtp.gmail.com
 SMTP_PORTA=587
 SMTP_USUARIO=seu.email@gmail.com
 SMTP_SENHA=a-senha-de-app-de-16-letras
-SMTP_REMETENTE=Ingressos <seu.email@gmail.com>
+SMTP_REMETENTE=TicketDrop <seu.email@gmail.com>
 ```
 
 Outros provedores SMTP (Outlook, Mailtrap etc.) funcionam igual: troque host, porta (587 com STARTTLS ou 465 com SSL), usuário e senha. O link de "esqueci minha senha" começa pelo `FRONTEND_URL`.
@@ -320,7 +320,7 @@ Os testes também aplicam as migrações do Alembic do zero, então servem para 
 | `SMTP_HOST` | Servidor de e-mail. Vazio = e-mails no terminal | `smtp.gmail.com` |
 | `SMTP_PORTA` | 587 (STARTTLS) ou 465 (SSL) | `587` |
 | `SMTP_USUARIO` / `SMTP_SENHA` | Login no servidor de e-mail (no Gmail, use uma senha de app) | |
-| `SMTP_REMETENTE` | Quem aparece como remetente (também usado pelo Brevo) | `Ingressos <seu.email@gmail.com>` |
+| `SMTP_REMETENTE` | Quem aparece como remetente (também usado pelo Brevo) | `TicketDrop <seu.email@gmail.com>` |
 | `BREVO_API_KEY` | Chave da API do Brevo; tem prioridade sobre o SMTP (necessária no Render gratuito) | |
 | `EMAIL_RESPOSTAS` | E-mail de contato: o "Responder" dos e-mails do sistema vai para ele, e não para a conta que envia | `contato.ingressosapp@gmail.com` |
 

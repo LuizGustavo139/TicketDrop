@@ -38,7 +38,7 @@ TAGS = [
 ]
 
 app = FastAPI(
-    title="Sistema de Ingressos",
+    title="TicketDrop",
     version="0.6.0",
     description=DESCRICAO,
     openapi_tags=TAGS,

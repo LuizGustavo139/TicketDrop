@@ -34,10 +34,10 @@ document.addEventListener("DOMContentLoaded", () => {
   rodape.className = "rodape";
   rodape.innerHTML =
     '<div class="in rodape-principal">' +
-      '<div class="rodape-marca"><a class="marca" href="index.html">Ingressos</a>' +
+      '<div class="rodape-marca"><a class="marca" href="index.html">TicketDrop</a>' +
         "<p>Compre ingressos e apresente o QR Code na entrada, até sem internet.</p></div>" +
       '<nav aria-label="Rodapé"><strong>Ajuda</strong><a href="privacidade.html">Privacidade e termos de uso</a><a href="privacidade.html#contato">Contato</a></nav>' +
-      '<p class="rodape-creditos">© ' + new Date().getFullYear() + " Ingressos · Projeto de Luiz Gustavo e Mariana Abrantes</p>" +
+      '<p class="rodape-creditos">© ' + new Date().getFullYear() + " TicketDrop · Projeto de Luiz Gustavo e Mariana Abrantes</p>" +
     "</div>";
   document.body.appendChild(rodape);
 });
@@ -64,7 +64,7 @@ function mostrarConviteInstalar(pedido) {
   el.setAttribute("aria-label", "Instalar o aplicativo");
   el.innerHTML =
     '<img src="img/icone-192.png" alt="" width="44" height="44">' +
-    '<div><b>Instale o Ingressos</b><span>Abra mais rápido e mostre seus ingressos até sem internet.</span></div>' +
+    '<div><b>Instale o TicketDrop</b><span>Abra mais rápido e mostre seus ingressos até sem internet.</span></div>' +
     '<div class="convite-botoes"><button type="button" class="btn" data-instalar>Instalar</button>' +
     '<button type="button" class="btn-texto" data-dispensar>Agora não</button></div>';
   document.body.appendChild(el);

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Ingressos",
-  "short_name": "Ingressos",
+  "name": "TicketDrop",
+  "short_name": "TicketDrop",
   "description": "Compre ingressos de eventos e apresente o QR Code na entrada, até sem internet.",
   "lang": "pt-BR",
   "start_url": "index.html",
