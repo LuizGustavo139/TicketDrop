@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CHAR, DateTime, ForeignKey, LargeBinary, Numeric, String, Text, Uuid, func
+from sqlalchemy import CHAR, Boolean, DateTime, ForeignKey, LargeBinary, Numeric, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -25,6 +25,12 @@ class Usuario(Base):
     organizador_status: Mapped[str | None] = mapped_column(String(20))
     # Tokens de login emitidos antes desta data deixam de valer (ex.: depois de trocar a senha)
     senha_alterada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Falso = desativada pelo administrador: não entra e os logins abertos param de valer
+    ativo: Mapped[bool] = mapped_column(Boolean, server_default="true", default=True)
+    # Quando aceitou os termos de uso e a política de privacidade (no cadastro)
+    termos_aceitos_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Quando a pessoa excluiu a conta (os dados pessoais foram apagados)
+    excluido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

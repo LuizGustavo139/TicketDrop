@@ -198,3 +198,26 @@ def test_brevo_sem_rede_vira_falha_envio(com_brevo, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", sem_rede)
     with pytest.raises(correio.FalhaEnvio):
         correio.enviar_email("ana@teste.com", "Olá", "texto")
+
+
+# ------------------------------------------------- "Responder" para o contato
+def test_smtp_responder_vai_para_o_contato(com_smtp, monkeypatch):
+    monkeypatch.setattr(settings, "email_respostas", "contato@exemplo.com")
+    correio.enviar_email("ana@teste.com", "Olá", "texto")
+    mensagem = SMTPFalso.ultimo.mensagens[0]
+    assert mensagem["Reply-To"] == "contato@exemplo.com"
+    assert mensagem["From"] == "Ingressos <robo@exemplo.com>"  # quem envia continua o mesmo
+
+
+def test_smtp_sem_contato_nao_tem_reply_to(com_smtp, monkeypatch):
+    monkeypatch.setattr(settings, "email_respostas", "")
+    correio.enviar_email("ana@teste.com", "Olá", "texto")
+    assert SMTPFalso.ultimo.mensagens[0]["Reply-To"] is None
+
+
+def test_brevo_responder_vai_para_o_contato(com_brevo, monkeypatch):
+    monkeypatch.setattr(settings, "email_respostas", "contato@exemplo.com")
+    correio.enviar_email("ana@teste.com", "Olá", "texto")
+    corpo = json.loads(com_brevo[0].data)
+    assert corpo["replyTo"] == {"email": "contato@exemplo.com"}
+    assert corpo["sender"]["email"] == "robo@exemplo.com"

@@ -11,11 +11,12 @@ from app import email as correio
 from app.config import settings
 from app.database import get_db
 from app.deps import get_usuario_atual
-from app.models import FalhaLogin, RedefinicaoSenha, Usuario, VerificacaoEmail
+from app.models import Evento, FalhaLogin, Ingresso, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
 from app.schemas import (
     AtualizarConta,
     CodigoEnviado,
     EsqueciSenha,
+    ExcluirConta,
     Mensagem,
     PedirCodigo,
     RedefinirSenha,
@@ -224,6 +225,7 @@ def cadastrar(dados: UsuarioCadastro, db: Session = Depends(get_db)):
         senha_hash=gerar_hash(dados.senha),
         tipo="cliente",
         organizador_status="pendente" if quer_organizar else None,
+        termos_aceitos_em=_agora(),
     )
     db.add(usuario)
     try:
@@ -289,6 +291,12 @@ def login(dados: UsuarioLogin, request: Request, db: Session = Depends(get_db)):
         db.commit()
         # Mesma mensagem nos dois casos, para não revelar quais e-mails existem
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos")
+
+    if not usuario.ativo:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Esta conta foi desativada pelo administrador. Se acha que foi um engano, use o contato da página de privacidade.",
+        )
 
     # Acertou: zera as falhas desse e-mail e limpa registros com mais de um dia
     db.execute(delete(FalhaLogin).where(FalhaLogin.email == email))
@@ -386,6 +394,91 @@ def trocar_senha(
     db.commit()
     background.add_task(avisar_troca_senha, usuario.email, usuario.nome)
     return Token(access_token=criar_token(usuario.id))
+
+
+def avisar_exclusao(email: str, nome: str) -> None:
+    """Confirmação enviada para o e-mail antigo, antes de ele ser apagado."""
+    try:
+        correio.enviar_email(
+            para=email,
+            assunto="Sua conta foi excluída",
+            texto=(
+                f"Olá, {nome}!\n\nSua conta no Ingressos foi excluída e seus dados pessoais foram apagados. "
+                "Ingressos de eventos que ainda não aconteceram foram cancelados.\n\n"
+                "Se não foi você, responda este e-mail ou use o contato da página de privacidade."
+            ),
+            html=correio.html_simples(
+                "Sua conta foi excluída",
+                [f"Olá, {html.escape(nome)}! Sua conta no Ingressos foi excluída e seus dados pessoais foram apagados.",
+                 "Ingressos de eventos que ainda não aconteceram foram cancelados."],
+                "",
+                ["Se não foi você, use o contato da página de privacidade."],
+            ),
+        )
+    except correio.FalhaEnvio:
+        pass
+
+
+@router.delete(
+    "/eu",
+    status_code=204,
+    summary="Excluir minha conta",
+    description=(
+        "Exige a senha. Os dados pessoais (nome e e-mail) são apagados e a conta deixa de "
+        "funcionar. Ingressos válidos de eventos futuros são cancelados. Os registros de venda "
+        "continuam (sem os dados pessoais) para os relatórios dos organizadores. Organizadores "
+        "com eventos publicados precisam cancelá-los antes; administradores não podem se excluir por aqui."
+    ),
+    responses={
+        400: {"description": "Senha incorreta"},
+        409: {"description": "Organizador com eventos publicados, ou administrador"},
+        429: {"description": "Muitas tentativas erradas"},
+    },
+)
+def excluir_minha_conta(
+    dados: ExcluirConta,
+    request: Request,
+    background: BackgroundTasks,
+    usuario: Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    ip = _ip(request)
+    _checar_bloqueio(db, usuario.email, ip)
+    if not verificar_senha(dados.senha, usuario.senha_hash):
+        db.add(FalhaLogin(email=usuario.email, ip=ip, criado_em=_agora()))
+        db.commit()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Senha incorreta")
+    if usuario.tipo == "admin":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Contas de administrador não podem ser excluídas por aqui")
+    publicados = db.scalar(
+        select(func.count(Evento.id)).where(Evento.organizador_id == usuario.id, Evento.status == "publicado")
+    )
+    if publicados:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Você tem {publicados} evento(s) publicado(s). Cancele-os em Meus eventos (os compradores são avisados) antes de excluir a conta.",
+        )
+
+    agora = _agora()
+    email_antigo, nome_antigo = usuario.email, usuario.nome
+    # Ingressos válidos de eventos que ainda não aconteceram: cancelados
+    futuros = select(Ingresso.id).join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id).join(
+        Evento, TipoIngresso.evento_id == Evento.id
+    ).where(Ingresso.dono_id == usuario.id, Ingresso.status == "valido", Evento.data_hora > agora)
+    db.execute(update(Ingresso).where(Ingresso.id.in_(futuros)).values(status="cancelado"))
+
+    # Apaga os dados pessoais e trava a conta
+    usuario.nome = "Conta excluída"
+    usuario.email = f"excluido-{usuario.id}@contas.invalid"
+    usuario.senha_hash = gerar_hash(gerar_token_redefinicao()[0])  # senha que ninguém conhece
+    usuario.ativo = False
+    usuario.excluido_em = agora
+    usuario.senha_alterada_em = agora
+    db.execute(delete(RedefinicaoSenha).where(RedefinicaoSenha.usuario_id == usuario.id))
+    db.execute(delete(FalhaLogin).where(FalhaLogin.email == email_antigo))
+    db.execute(delete(VerificacaoEmail).where(VerificacaoEmail.email == email_antigo))
+    db.commit()
+    background.add_task(avisar_exclusao, email_antigo, nome_antigo)
 
 
 # ---------------------------------------------------- esqueci minha senha

@@ -16,7 +16,7 @@ def pedir(client, email=EMAIL):
 
 
 def criar(client, codigo, email=EMAIL):
-    return client.post("/auth/cadastro", json={"nome": "Nova", "email": email, "senha": SENHA, "codigo": codigo})
+    return client.post("/auth/cadastro", json={"nome": "Nova", "email": email, "senha": SENHA, "codigo": codigo, "aceito_termos": True})
 
 
 def codigo_errado(certo: str) -> str:

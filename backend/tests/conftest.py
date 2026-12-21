@@ -61,6 +61,7 @@ def _validar_e_aplicar(valores: dict) -> None:
     # Os testes nunca enviam e-mail de verdade, mesmo que o .env tenha SMTP/Brevo
     os.environ["SMTP_HOST"] = ""
     os.environ["BREVO_API_KEY"] = ""
+    os.environ["EMAIL_RESPOSTAS"] = ""
 
 
 # Precisa rodar ANTES de importar qualquer coisa de app/
@@ -157,7 +158,10 @@ def cadastrar(client, nome: str, email: str, senha: str = SENHA, tipo: str = "cl
     if pedido.status_code != 202:
         return pedido  # ex.: 409 e-mail já cadastrado
     codigo = CODIGOS[email.lower()]
-    return client.post("/auth/cadastro", json={"nome": nome, "email": email, "senha": senha, "tipo": tipo, "codigo": codigo})
+    return client.post(
+        "/auth/cadastro",
+        json={"nome": nome, "email": email, "senha": senha, "tipo": tipo, "codigo": codigo, "aceito_termos": True},
+    )
 
 
 def entrar(client, email: str, senha: str = SENHA) -> dict:

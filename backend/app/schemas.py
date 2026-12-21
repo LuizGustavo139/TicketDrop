@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.categorias import Categoria
 
@@ -21,6 +21,14 @@ class UsuarioCadastro(BaseModel):
         description="Código de 6 dígitos enviado para o e-mail por `POST /auth/cadastro/codigo`",
         examples=["123456"],
     )
+    aceito_termos: bool = Field(description="Precisa ser true: aceite dos termos de uso e da política de privacidade")
+
+    @field_validator("aceito_termos")
+    @classmethod
+    def precisa_aceitar(cls, valor: bool) -> bool:
+        if not valor:
+            raise ValueError("É preciso aceitar os termos de uso e a política de privacidade")
+        return valor
 
 
 class PedirCodigo(BaseModel):
@@ -57,6 +65,32 @@ class UsuarioResposta(BaseModel):
 
 class UsuarioAdmin(UsuarioResposta):
     criado_em: datetime
+    ativo: bool = True
+
+
+class ExcluirConta(BaseModel):
+    senha: str = Field(min_length=1, max_length=64, description="Senha atual, para confirmar")
+
+
+class ResumoAdmin(BaseModel):
+    contas_por_tipo: dict[str, int] = Field(description="Contas ativas por perfil (cliente, organizador, admin)")
+    contas_desativadas: int
+    organizadores_pendentes: int
+    novas_contas_7_dias: int
+    eventos_por_status: dict[str, int]
+    ingressos_vendidos: int = Field(description="Ingressos pagos e não cancelados, em todos os eventos")
+    receita: Decimal
+
+
+class EventoAdmin(BaseModel):
+    id: int
+    titulo: str
+    status: str
+    data_hora: datetime
+    local: str
+    organizador: str
+    organizador_email: str
+    ingressos_vendidos: int
 
 
 class EsqueciSenha(BaseModel):

@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     # API do Brevo (HTTPS). Se preenchida, tem prioridade sobre o SMTP. Necessária no
     # plano gratuito do Render, que bloqueia SMTP. O remetente vem do SMTP_REMETENTE.
     brevo_api_key: str = ""
+    # E-mail de contato/suporte. Quando alguém clica em "Responder" num e-mail do
+    # sistema, a resposta vai para cá (e não para a conta que envia). Vazio = sem isso.
+    email_respostas: str = ""
 
     # Lê as variáveis do arquivo .env (rode o servidor de dentro da pasta backend/).
     # Na hospedagem não existe .env: os valores vêm das variáveis de ambiente.

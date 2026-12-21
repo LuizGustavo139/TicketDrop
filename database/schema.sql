@@ -28,7 +28,13 @@ CREATE TABLE usuarios (
                       CONSTRAINT usuarios_organizador_status_check
                       CHECK (organizador_status IN ('pendente', 'aprovado', 'recusado')),
   -- Tokens de login emitidos antes disso deixam de valer
-  senha_alterada_em   TIMESTAMPTZ
+  senha_alterada_em   TIMESTAMPTZ,
+  -- Falso = conta desativada pelo administrador
+  ativo               BOOLEAN NOT NULL DEFAULT TRUE,
+  -- Quando aceitou os termos de uso e a política de privacidade
+  termos_aceitos_em   TIMESTAMPTZ,
+  -- Quando a pessoa excluiu a conta (nome e e-mail apagados)
+  excluido_em         TIMESTAMPTZ
 );
 
 CREATE INDEX idx_usuarios_organizador_status ON usuarios (organizador_status)

@@ -1,4 +1,9 @@
-"""Envio de e-mails. Usa a primeira opção configurada:
+"""Envio de e-mails.
+
+Remetente (SMTP_REMETENTE): a conta que ENVIA. Respostas (EMAIL_RESPOSTAS): o
+e-mail de contato, para onde vai o "Responder" de quem recebe.
+
+Usa a primeira opção de envio configurada:
 
 1. BREVO_API_KEY: API do Brevo, por HTTPS. Funciona no plano gratuito do Render,
    que bloqueia as portas de SMTP (25, 465 e 587).
@@ -52,6 +57,8 @@ def _enviar_brevo(para: str, assunto: str, texto: str, html: str | None) -> None
     }
     if html:
         corpo["htmlContent"] = html
+    if settings.email_respostas:  # "Responder" vai para o e-mail de contato
+        corpo["replyTo"] = {"email": settings.email_respostas}
     pedido = urllib.request.Request(
         URL_BREVO,
         data=json.dumps(corpo).encode("utf-8"),
@@ -79,6 +86,8 @@ def _enviar_smtp(para: str, assunto: str, texto: str, html: str | None) -> None:
     mensagem = EmailMessage()
     mensagem["From"] = settings.smtp_remetente or settings.smtp_usuario
     mensagem["To"] = para
+    if settings.email_respostas:  # "Responder" vai para o e-mail de contato
+        mensagem["Reply-To"] = settings.email_respostas
     mensagem["Subject"] = assunto
     mensagem.set_content(texto)
     if html:

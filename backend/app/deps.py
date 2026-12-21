@@ -19,8 +19,8 @@ def _usuario_do_token(token: str, db: Session) -> Usuario | None:
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
     usuario = db.get(Usuario, usuario_id)
-    if usuario is None:
-        return None
+    if usuario is None or not usuario.ativo or usuario.excluido_em is not None:
+        return None  # conta desativada ou excluída: o login aberto deixa de valer
     # Trocou a senha depois que o token foi emitido? O token antigo não vale mais.
     if usuario.senha_alterada_em is not None:
         emitido = payload.get("emitido")
