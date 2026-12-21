@@ -42,8 +42,17 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Lista de compradores no relatório (nome, e-mail, tipo, valor, situação), com busca, filtro e CSV
 - Relatórios de vendas, receita, ocupação e entradas (a receita usa o preço pago em cada venda e não inclui ingressos cancelados, que aparecem separados)
 
-**Administrador**
-- Tela "Aprovações" para aprovar ou recusar pedidos de organizador
+**Administrador** (aba "Administração")
+- Visão geral: contas por perfil, eventos por situação, ingressos vendidos e receita total
+- Contas: buscar, **desativar** (a pessoa não entra mais e os logins abertos caem) e reativar
+- Eventos: ver todos e **cancelar um evento problemático** (os compradores são avisados por e-mail)
+- Aprovações: aprovar ou recusar pedidos de organizador
+
+**Privacidade (LGPD)**
+- Página "Privacidade e termos de uso", com link no rodapé de todas as páginas
+- O cadastro exige aceitar os termos, e a data do aceite fica registrada
+- **Excluir minha conta** em "Minha conta": nome e e-mail são apagados, ingressos de eventos futuros são cancelados e os registros de venda continuam, sem os dados pessoais
+- O contato para assuntos de privacidade fica na constante `CONTATO` no fim de `frontend/privacidade.html`
 
 **Segurança**
 - Login bloqueado por 15 minutos depois de 5 senhas erradas no mesmo e-mail (ou 20 vindas do mesmo IP)
@@ -127,7 +136,8 @@ sistema-ingresso/
     ├── painel.html              # painel do organizador
     ├── relatorio.html
     ├── validar.html             # leitura do QR na entrada
-    └── admin.html               # aprovação de organizadores
+    ├── privacidade.html         # política de privacidade e termos de uso
+    └── admin.html               # administração: visão geral, contas, eventos e aprovações
 ```
 
 ### Modelo de dados
@@ -136,7 +146,7 @@ sistema-ingresso/
 
 | Tabela | Conteúdo |
 |---|---|
-| `usuarios` | nome, e-mail, hash da senha, tipo (`cliente`, `organizador` ou `admin`), `organizador_status`, `senha_alterada_em` |
+| `usuarios` | nome, e-mail, hash da senha, tipo (`cliente`, `organizador` ou `admin`), `organizador_status`, `senha_alterada_em`, `ativo`, `termos_aceitos_em`, `excluido_em` |
 | `eventos` | título, descrição, local, data, status, organizador |
 | `tipos_ingresso` | nome, preço, quantidade total e vendida |
 | `pedidos` | usuário, valor total, status |
@@ -266,7 +276,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 150 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 162 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -297,6 +307,7 @@ Os testes também aplicam as migrações do Alembic do zero, então servem para 
 | `SMTP_USUARIO` / `SMTP_SENHA` | Login no servidor de e-mail (no Gmail, use uma senha de app) | |
 | `SMTP_REMETENTE` | Quem aparece como remetente (também usado pelo Brevo) | `Ingressos <seu.email@gmail.com>` |
 | `BREVO_API_KEY` | Chave da API do Brevo; tem prioridade sobre o SMTP (necessária no Render gratuito) | |
+| `EMAIL_RESPOSTAS` | E-mail de contato: o "Responder" dos e-mails do sistema vai para ele, e não para a conta que envia | `contato.ingressosapp@gmail.com` |
 
 Para gerar uma `SECRET_KEY`:
 
@@ -338,6 +349,7 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | GET | `/ingressos/meus` | logado | Ingressos do usuário (comprados ou recebidos) |
 | POST | `/ingressos/{id}/transferir` | logado | Transfere um ingresso para outra conta pelo e-mail |
 | PATCH | `/auth/eu` | logado | Altera o nome |
+| DELETE | `/auth/eu` | logado | Exclui a conta (exige a senha) |
 | POST | `/auth/trocar-senha` | logado | Troca a senha (exige a atual) |
 | POST | `/ingressos/validar` | organizador | Valida o QR na entrada |
 | GET | `/relatorios/eventos` | organizador | Resumo geral |
@@ -347,6 +359,11 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | GET | `/admin/organizadores` | admin | Pedidos de organizador (`?status=pendente`, `aprovado` ou `recusado`) |
 | POST | `/admin/organizadores/{id}/aprovar` | admin | Aprova o organizador |
 | POST | `/admin/organizadores/{id}/recusar` | admin | Recusa o pedido (a conta continua como cliente) |
+| GET | `/admin/resumo` | admin | Números gerais do sistema |
+| GET | `/admin/usuarios` | admin | Lista e busca contas |
+| POST | `/admin/usuarios/{id}/desativar` e `/reativar` | admin | Desativa ou reativa uma conta |
+| GET | `/admin/eventos` | admin | Lista todos os eventos |
+| POST | `/admin/eventos/{id}/cancelar` | admin | Cancela um evento problemático (avisa os compradores) |
 | GET | `/saude` | público | Verifica se a API está no ar |
 
 ### Fluxo de uso
