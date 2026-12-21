@@ -27,7 +27,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Aviso por e-mail se o evento for cancelado
 - Página própria de cada evento (`evento.html?id=...`), com botões para compartilhar e enviar pelo WhatsApp
 - E-mail com os ingressos (resumo e códigos) logo depois da compra
-- Tela "Meus ingressos" com o código QR de cada ingresso, agrupados por evento e separados em "Próximos" e "Passados e cancelados"
+- Tela "Meus ingressos" com o código QR de cada ingresso, agrupados por evento e separados em "Próximos" e "Passados, cancelados e transferidos" (os transferidos mostram para quem foram e quando)
 - "Meus ingressos" funciona **sem internet** depois de aberto uma vez (os ingressos ficam guardados no aparelho e são apagados ao sair da conta)
 - **Transferir ingresso** para outra conta pelo e-mail: o QR Code antigo deixa de valer, quem recebe ganha um novo e é avisado por e-mail
 - Página **"Minha conta"**: trocar o nome e a senha (com aviso por e-mail quando a senha muda)
@@ -285,7 +285,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 187 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 188 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -359,6 +359,7 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://s
 | POST | `/pedidos` | logado | Compra ingressos (aceita `cupom`) |
 | GET | `/pedidos/meus` | logado | Pedidos do usuário |
 | GET | `/ingressos/meus` | logado | Ingressos do usuário (comprados ou recebidos) |
+| GET | `/ingressos/transferidos` | logado | Ingressos que o usuário transferiu, para quem e quando |
 | POST | `/ingressos/{id}/cancelar` | logado | Cancela um ingresso comprado (até 24 horas antes) |
 | POST | `/ingressos/{id}/transferir` | logado | Transfere um ingresso para outra conta pelo e-mail |
 | PATCH | `/auth/eu` | logado | Altera o nome |

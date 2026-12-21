@@ -98,7 +98,7 @@ function periodoTexto(t) {
 // Campos do período, usados ao criar e ao editar um ingresso
 function camposPeriodo(id, t = {}) {
   const campo = (nome, rotulo, valor) => '<div class="campo"><label for="' + nome + "-" + id + '">' + rotulo + '</label><input id="' + nome + "-" + id + '" name="' + nome + '" type="datetime-local" value="' + (valor ? paraCampoData(valor) : "") + '"></div>';
-  return '<details class="periodo"' + (t.vendas_inicio || t.vendas_fim ? " open" : "") + '><summary>Período de venda <span class="opcional">(opcional)</span></summary>' +
+  return '<details class="periodo-venda"' + (t.vendas_inicio || t.vendas_fim ? " open" : "") + '><summary>Período de venda <span class="opcional">(opcional)</span></summary>' +
     '<div class="novo-tipo-grid">' + campo("inicio", "Abre em", t.vendas_inicio) + campo("fim", "Fecha em", t.vendas_fim) + "</div>" +
     '<p class="dica">Em branco, a venda abre ao publicar e vai até o evento. Para trocar de lote sozinho, ponha no 2º lote a mesma data em que o 1º fecha.</p></details>';
 }

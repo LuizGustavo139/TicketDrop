@@ -420,9 +420,9 @@ a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-dec
 
 /* ===== Período de venda e cupons ===== */
 .campo select{width:100%;height:44px;padding:0 12px;border:1.5px solid var(--linha);border-radius:10px;background:#fff}
-.periodo{margin-top:14px}
-.periodo summary{width:fit-content;cursor:pointer;font-weight:600;font-size:.88rem;color:var(--acento)}
-.periodo .dica{margin:8px 0 0}
+.periodo-venda{margin-top:14px}
+.periodo-venda summary{width:fit-content;cursor:pointer;font-weight:600;font-size:.88rem;color:var(--acento)}
+.periodo-venda .dica{margin:8px 0 0}
 .tipo-info .tipo-periodo{display:block;color:var(--suave);font-size:.8rem;line-height:1.35}
 .tipo-info .tipo-periodo.breve{color:#8a5a00;font-weight:600}
 .tipo-info .tipo-periodo.fim{color:var(--erro);font-weight:600}
@@ -476,6 +476,8 @@ a.usuario.ativo .avatar{box-shadow:0 0 0 2px var(--canhoto)}
 .conta-perfil b{color:var(--tinta)}
 
 /* ===== Transferir ingresso ===== */
+.badge.transferido{background:#eef1ff;color:var(--acento)}
+.canhoto.sem-qr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--suave);font-size:.85rem;line-height:1.35}
 .bilhete-transferir{margin-top:10px;padding:6px 10px 6px 8px;font-size:.88rem;color:var(--acento)}
 .bilhete-transferir:hover{background:#eef1ff}
 .tr-regras{margin:14px 0 0;padding:12px 14px 12px 32px;border-radius:10px;background:#fff8dc;color:#6b5300;font-size:.88rem;line-height:1.5}

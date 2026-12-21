@@ -43,6 +43,7 @@ const lista = $("lista");
 const CHAVE = "ingressos:" + (Auth.usuario ? Auth.usuario.id : "");
 let semInternet = false;
 let ingressos = [];
+let transferidos = []; // ingressos que a pessoa passou para outra conta
 
 // Próximo = ainda vai acontecer (ou está acontecendo) e não foi cancelado nem encerrado
 const ehProximo = (e) => e.status === "publicado" && new Date(e.data_hora).getTime() + 12 * 3600e3 > Date.now();
@@ -68,18 +69,27 @@ function bilhete(i) {
     '</div><div class="canhoto"><div class="qr" data-qr="' + esc(i.codigo_qr) + '"></div><span class="codigo">' + esc(i.codigo_qr.slice(0, 8)) + "…</span></div></article>";
 }
 
+// Ingresso que saiu da conta: sem QR Code, porque o novo é só de quem recebeu
+function bilheteTransferido(x) {
+  const t = x.tipo_ingresso;
+  return '<article class="bilhete usado"><div class="corpo"><span class="badge transferido">Transferido</span>' +
+    "<h3>" + esc(t.nome) + '</h3><p class="meta">' + brl(x.preco_pago) + "</p>" +
+    '<p class="meta">Para ' + (x.para ? "<b>" + esc(x.para) + "</b>" : "uma conta que foi excluída") + " em " + dataBR(x.transferido_em) + "</p></div>" +
+    '<div class="canhoto sem-qr"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg><span>O QR Code agora é de quem recebeu</span></div></article>';
+}
+
 // Um bloco por evento, com os ingressos dele
 function grupo(g) {
   const e = g.evento, n = g.ingressos.filter((i) => i.status !== "cancelado").length;
   return '<section class="mi-grupo"><header class="mi-cab"><div>' +
       '<h2><a href="evento.html?id=' + e.id + '">' + esc(e.titulo) + "</a></h2>" +
       '<p class="meta">' + dataBR(e.data_hora) + " · " + esc(e.local) + "</p></div>" +
-      '<span class="mi-qtd">' + (n ? n + " ingresso" + (n > 1 ? "s" : "") : "Cancelado") + "</span></header>" +
-    '<div class="lista">' + g.ingressos.map(bilhete).join("") + "</div></section>";
+      '<span class="mi-qtd">' + (n ? n + " ingresso" + (n > 1 ? "s" : "") : g.ingressos.length ? "Cancelado" : "Transferido") + "</span></header>" +
+    '<div class="lista">' + g.ingressos.map(bilhete).join("") + (g.transferidos || []).map(bilheteTransferido).join("") + "</div></section>";
 }
 
 function desenhar() {
-  if (!ingressos.length) {
+  if (!ingressos.length && !transferidos.length) {
     lista.innerHTML = '<p class="vazio">Você ainda não tem ingressos. <a href="index.html">Ver eventos</a></p>';
     return;
   }
@@ -93,13 +103,21 @@ function desenhar() {
   // Se todos os ingressos do evento foram cancelados, ele vai para "Passados e cancelados"
   const pelaFrente = (g) => ehProximo(g.evento) && g.ingressos.some((i) => i.status !== "cancelado");
   const proximos = [...grupos.values()].filter(pelaFrente).sort((a, b) => quando(a) - quando(b));
-  const passados = [...grupos.values()].filter((g) => !pelaFrente(g)).sort((a, b) => quando(b) - quando(a));
+  const passados = [...grupos.values()].filter((g) => !pelaFrente(g));
+  // Transferidos ficam sempre no histórico, mesmo que o evento ainda vá acontecer
+  for (const x of transferidos) {
+    const e = x.tipo_ingresso.evento;
+    let g = passados.find((p) => p.evento.id === e.id);
+    if (!g) passados.push((g = { evento: e, ingressos: [] }));
+    (g.transferidos = g.transferidos || []).push(x);
+  }
+  passados.sort((a, b) => quando(b) - quando(a));
 
   lista.innerHTML =
     '<h2 class="sub">Próximos</h2>' +
     (proximos.length ? proximos.map(grupo).join("") : '<p class="vazio">Nenhum evento pela frente. <a href="index.html">Ver eventos</a></p>') +
     (passados.length
-      ? '<details class="ev-finalizados mi-passados"><summary>Passados e cancelados <span>' + passados.length + "</span></summary>" + passados.map(grupo).join("") + "</details>"
+      ? '<details class="ev-finalizados mi-passados"><summary>Passados, cancelados e transferidos <span>' + passados.length + "</span></summary>" + passados.map(grupo).join("") + "</details>"
       : "");
   // O QR Code só pode ser desenhado depois que os elementos estão na página
   if (window.QRCode) {
@@ -111,11 +129,14 @@ function desenhar() {
 
 async function carregar() {
   try {
-    ingressos = await api("/ingressos/meus");
+    [ingressos, transferidos] = await Promise.all([
+      api("/ingressos/meus"),
+      api("/ingressos/transferidos").catch(() => transferidos), // o histórico não pode impedir de ver os ingressos
+    ]);
     semInternet = false;
     $("msg").innerHTML = "";
     // Guarda no aparelho para mostrar sem internet (apagado ao sair da conta)
-    localStorage.setItem(CHAVE, JSON.stringify({ salvo_em: Date.now(), ingressos }));
+    localStorage.setItem(CHAVE, JSON.stringify({ salvo_em: Date.now(), ingressos, transferidos }));
   } catch (err) {
     const salvo = JSON.parse(localStorage.getItem(CHAVE) || "null");
     if (err.status || !salvo) {
@@ -125,6 +146,7 @@ async function carregar() {
     // Sem conexão: usa a cópia guardada
     semInternet = true;
     ingressos = salvo.ingressos;
+    transferidos = salvo.transferidos || [];
     $("msg").innerHTML = '<div class="aviso-offline" role="status"><b>Sem conexão.</b> Mostrando os ingressos salvos neste aparelho em ' +
       dataBR(new Date(salvo.salvo_em).toISOString()) + '. Os QR Codes continuam valendo. <button class="btn-texto" type="button" id="tentar">Tentar de novo</button></div>';
     $("tentar").onclick = carregar;
@@ -183,7 +205,7 @@ $("f-transferir").onsubmit = async (ev) => {
     await api("/ingressos/" + transferindo.id + "/transferir", { metodo: "POST", corpo: { email } });
     $("dlg-transferir").close();
     await carregar();
-    $("msg").innerHTML = '<div class="msg ok" role="status">Ingresso transferido para ' + esc(email) + ". A pessoa recebeu um e-mail avisando.</div>";
+    $("msg").innerHTML = '<div class="msg ok" role="status">Ingresso transferido para ' + esc(email) + ". A pessoa recebeu um e-mail avisando. O registro fica em \"Passados, cancelados e transferidos\".</div>";
   } catch (err) {
     $("tr-msg").innerHTML = '<div class="msg" role="alert">' + esc(err.message) + "</div>";
   } finally {
