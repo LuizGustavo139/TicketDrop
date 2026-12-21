@@ -114,6 +114,11 @@ async function api(caminho, { metodo = "GET", corpo, arquivo } = {}) {
 
 const brl = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBR = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "long", timeStyle: "short" });
+// "sex., 20/03 às 18:00", para avisos curtos
+const dataCurtaBR = (iso) => {
+  const d = new Date(iso);
+  return d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) + " às " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+};
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Categorias de evento ({valor: nome}), buscadas na API uma vez por sessão

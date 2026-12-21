@@ -53,7 +53,15 @@ function datasDoPeriodo(periodo) {
 function canhoto(e) {
   if (!e.tipos_ingresso.length) return "<small>Ingressos</small><strong>Em breve</strong>";
   if (e.tipos_ingresso.every((t) => t.disponiveis <= 0)) return "<small>Ingressos</small><strong>Esgotado</strong>";
-  const min = Math.min(...e.tipos_ingresso.map((t) => Number(t.preco)));
+  // Só os ingressos que dá para comprar agora contam para o "a partir de"
+  const aVenda = e.tipos_ingresso.filter((t) => t.disponiveis > 0 && (t.situacao_venda || "aberta") === "aberta");
+  if (!aVenda.length) {
+    const futuros = e.tipos_ingresso.filter((t) => t.situacao_venda === "em_breve").map((t) => t.vendas_inicio);
+    if (!futuros.length) return "<small>Vendas</small><strong>Encerradas</strong>";
+    const abre = futuros.sort((a, b) => new Date(a) - new Date(b))[0];
+    return "<small>Vendas a partir de</small><strong>" + new Date(abre).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + "</strong>";
+  }
+  const min = Math.min(...aVenda.map((t) => Number(t.preco)));
   return "<small>a partir de</small><strong>" + (min === 0 ? "Grátis" : brl(min)) + "</strong>";
 }
 

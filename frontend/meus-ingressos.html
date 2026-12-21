@@ -23,6 +23,18 @@
   </form>
 </dialog>
 
+<dialog id="dlg-cancelar" class="dlg-editar" aria-labelledby="ca-titulo">
+  <h2 id="ca-titulo">Cancelar ingresso?</h2>
+  <p id="ca-ingresso" class="dlg-sub"></p>
+  <div id="ca-msg" aria-live="polite"></div>
+  <ul class="ex-lista">
+    <li>O QR Code deixa de valer e a vaga volta para a venda.</li>
+    <li>Não dá para desfazer. Para ir ao evento, será preciso comprar de novo.</li>
+    <li>O pagamento é simulado, então não há valor a devolver.</li>
+  </ul>
+  <div class="dlg-acoes"><button class="btn sec" type="button" id="ca-voltar">Manter ingresso</button><button class="btn perigo-cheio" type="button" id="ca-confirmar">Cancelar ingresso</button></div>
+</dialog>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 if (!Auth.token) location.href = "login.html?voltar=meus-ingressos.html";
@@ -34,6 +46,7 @@ let ingressos = [];
 
 // Próximo = ainda vai acontecer (ou está acontecendo) e não foi cancelado nem encerrado
 const ehProximo = (e) => e.status === "publicado" && new Date(e.data_hora).getTime() + 12 * 3600e3 > Date.now();
+const cancelavel = (i) => !!i.cancelavel_ate && new Date(i.cancelavel_ate) > new Date();
 const transferivel = (i) => i.status === "valido" && i.tipo_ingresso.evento.status === "publicado" && new Date(i.tipo_ingresso.evento.data_hora) > new Date();
 
 function bilhete(i) {
@@ -51,16 +64,17 @@ function bilhete(i) {
     (usado && i.usado_em ? '<p class="meta">Utilizado em ' + dataBR(i.usado_em) + "</p>" : "") +
     (!semInternet && transferivel(i) ? '<button class="btn-texto bilhete-transferir" type="button" data-transferir="' + i.id + '">' +
       '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Transferir</button>' : "") +
+    (!semInternet && cancelavel(i) ? '<button class="btn-texto risco bilhete-cancelar" type="button" data-cancelar="' + i.id + '" title="Você pode cancelar até ' + esc(dataBR(i.cancelavel_ate)) + '">Cancelar</button>' : "") +
     '</div><div class="canhoto"><div class="qr" data-qr="' + esc(i.codigo_qr) + '"></div><span class="codigo">' + esc(i.codigo_qr.slice(0, 8)) + "…</span></div></article>";
 }
 
 // Um bloco por evento, com os ingressos dele
 function grupo(g) {
-  const e = g.evento, n = g.ingressos.length;
+  const e = g.evento, n = g.ingressos.filter((i) => i.status !== "cancelado").length;
   return '<section class="mi-grupo"><header class="mi-cab"><div>' +
       '<h2><a href="evento.html?id=' + e.id + '">' + esc(e.titulo) + "</a></h2>" +
       '<p class="meta">' + dataBR(e.data_hora) + " · " + esc(e.local) + "</p></div>" +
-      '<span class="mi-qtd">' + n + " ingresso" + (n > 1 ? "s" : "") + "</span></header>" +
+      '<span class="mi-qtd">' + (n ? n + " ingresso" + (n > 1 ? "s" : "") : "Cancelado") + "</span></header>" +
     '<div class="lista">' + g.ingressos.map(bilhete).join("") + "</div></section>";
 }
 
@@ -76,8 +90,10 @@ function desenhar() {
     grupos.get(e.id).ingressos.push(i);
   }
   const quando = (g) => new Date(g.evento.data_hora).getTime();
-  const proximos = [...grupos.values()].filter((g) => ehProximo(g.evento)).sort((a, b) => quando(a) - quando(b));
-  const passados = [...grupos.values()].filter((g) => !ehProximo(g.evento)).sort((a, b) => quando(b) - quando(a));
+  // Se todos os ingressos do evento foram cancelados, ele vai para "Passados e cancelados"
+  const pelaFrente = (g) => ehProximo(g.evento) && g.ingressos.some((i) => i.status !== "cancelado");
+  const proximos = [...grupos.values()].filter(pelaFrente).sort((a, b) => quando(a) - quando(b));
+  const passados = [...grupos.values()].filter((g) => !pelaFrente(g)).sort((a, b) => quando(b) - quando(a));
 
   lista.innerHTML =
     '<h2 class="sub">Próximos</h2>' +
@@ -116,9 +132,38 @@ async function carregar() {
   desenhar();
 }
 
+// ---------- Cancelar ----------
+let cancelando = null;
+function abrirCancelamento(id) {
+  cancelando = ingressos.find((i) => String(i.id) === id);
+  const t = cancelando.tipo_ingresso;
+  $("ca-ingresso").textContent = t.nome + " · " + t.evento.titulo + " · " + dataBR(t.evento.data_hora);
+  $("ca-msg").innerHTML = "";
+  $("dlg-cancelar").showModal();
+}
+$("ca-voltar").onclick = () => $("dlg-cancelar").close();
+$("dlg-cancelar").onclick = (ev) => { if (ev.target === $("dlg-cancelar")) $("dlg-cancelar").close(); };
+$("ca-confirmar").onclick = async () => {
+  const botao = $("ca-confirmar");
+  botao.disabled = true; botao.classList.add("carregando");
+  try {
+    await api("/ingressos/" + cancelando.id + "/cancelar", { metodo: "POST" });
+    $("dlg-cancelar").close();
+    await carregar();
+    $("msg").innerHTML = '<div class="msg ok" role="status">Ingresso cancelado. Enviamos a confirmação para o seu e-mail.</div>';
+    $("msg").scrollIntoView({ block: "center", behavior: "smooth" });
+  } catch (err) {
+    $("ca-msg").innerHTML = '<div class="msg" role="alert">' + esc(err.message) + "</div>";
+  } finally {
+    botao.disabled = false; botao.classList.remove("carregando");
+  }
+};
+
 // ---------- Transferir ----------
 let transferindo = null;
 lista.onclick = (ev) => {
+  const c = ev.target.closest("[data-cancelar]");
+  if (c) { abrirCancelamento(c.dataset.cancelar); return; }
   const b = ev.target.closest("[data-transferir]"); if (!b) return;
   transferindo = ingressos.find((i) => String(i.id) === b.dataset.transferir);
   const t = transferindo.tipo_ingresso;

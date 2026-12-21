@@ -68,12 +68,16 @@ const ic = {
   mais: svg('<path d="M12 5v14M5 12h14"/>'),
   lixo: svg('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>'),
   grafico: svg('<path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/>'),
+  cupom: svg('<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="m9.5 14.5 5-5M9.7 9.7h.01M14.3 14.3h.01"/>'),
   editar: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>'),
 };
 const STATUS = { rascunho: "Rascunho", publicado: "Publicado", cancelado: "Cancelado", encerrado: "Encerrado" };
 let nomesCategoria = {}; // {valor: nome}, vem da API
 const abertos = new Set(); // eventos com o formulário de ingresso aberto
 let eventos = {};            // eventos carregados, por id (para preencher a edição)
+const cuponsAbertos = new Set(); // eventos com a parte de cupons aberta
+const cupomForm = new Set();     // eventos com o formulário de cupom aberto
+const cupons = {};               // cupons já carregados, por evento
 let editandoTipo = null;     // "idEvento:idTipo" do ingresso em edição
 
 function aviso(texto, ok) {
@@ -85,10 +89,24 @@ async function rodar(fn, okTexto) {
   catch (e) { aviso(e.message); }
 }
 
+// Período de venda: resumo na linha do ingresso
+function periodoTexto(t) {
+  if (t.situacao_venda === "em_breve") return '<small class="tipo-periodo breve">Vendas abrem ' + dataCurtaBR(t.vendas_inicio) + "</small>";
+  if (t.situacao_venda === "encerrada") return '<small class="tipo-periodo fim">Vendas encerradas em ' + dataCurtaBR(t.vendas_fim) + "</small>";
+  return t.vendas_fim ? '<small class="tipo-periodo">À venda até ' + dataCurtaBR(t.vendas_fim) + "</small>" : "";
+}
+// Campos do período, usados ao criar e ao editar um ingresso
+function camposPeriodo(id, t = {}) {
+  const campo = (nome, rotulo, valor) => '<div class="campo"><label for="' + nome + "-" + id + '">' + rotulo + '</label><input id="' + nome + "-" + id + '" name="' + nome + '" type="datetime-local" value="' + (valor ? paraCampoData(valor) : "") + '"></div>';
+  return '<details class="periodo"' + (t.vendas_inicio || t.vendas_fim ? " open" : "") + '><summary>Período de venda <span class="opcional">(opcional)</span></summary>' +
+    '<div class="novo-tipo-grid">' + campo("inicio", "Abre em", t.vendas_inicio) + campo("fim", "Fecha em", t.vendas_fim) + "</div>" +
+    '<p class="dica">Em branco, a venda abre ao publicar e vai até o evento. Para trocar de lote sozinho, ponha no 2º lote a mesma data em que o 1º fecha.</p></details>';
+}
+
 function linhaTipo(t, editavel) {
   if (editandoTipo === t.evento_id + ":" + t.id) return formEditarTipo(t);
   const pct = t.quantidade_total ? Math.round((t.quantidade_vendida / t.quantidade_total) * 100) : 0;
-  return '<li class="tipo-linha"><div class="tipo-info"><b>' + esc(t.nome) + "</b><span>" + brl(t.preco) + "</span></div>" +
+  return '<li class="tipo-linha"><div class="tipo-info"><b>' + esc(t.nome) + "</b><span>" + brl(t.preco) + "</span>" + (editavel ? periodoTexto(t) : "") + "</div>" +
     '<div class="tipo-vendas"><div class="barra' + (pct >= 100 ? " esgotado" : "") + '"><span style="width:' + pct + '%"></span></div><small>' + t.quantidade_vendida + " de " + t.quantidade_total + " vendidos</small></div>" +
     '<div class="tipo-botoes">' +
       (editavel ? '<button class="icone-btn editar" type="button" data-acao="editar-tipo" data-tipo="' + t.id + '" aria-label="Editar ingresso ' + esc(t.nome) + '" title="Editar ingresso">' + ic.editar + "</button>" : "") +
@@ -104,7 +122,7 @@ function formEditarTipo(t) {
     '<div class="novo-tipo-grid">' +
       '<div class="campo"><label for="etp-' + id + '">Preço</label><div class="prefixo"><span>R$</span><input id="etp-' + id + '" name="preco" type="number" min="0" step="0.01" required value="' + Number(t.preco).toFixed(2) + '"></div></div>' +
       '<div class="campo"><label for="etq-' + id + '">Quantidade total</label><input id="etq-' + id + '" name="qtd" type="number" min="' + Math.max(1, vendidos) + '" step="1" required value="' + t.quantidade_total + '"></div>' +
-    "</div>" +
+    "</div>" + camposPeriodo(id, t) +
     '<p class="dica">' + (vendidos ? "Já foram vendidos " + vendidos + ", então a quantidade não pode ficar abaixo disso. Quem já comprou mantém o preço que pagou." : "Nenhum vendido ainda: pode mudar à vontade.") + "</p>" +
     '<div class="novo-tipo-acoes"><button class="btn sec" type="button" data-acao="cancelar-tipo">Cancelar</button><button class="btn">Salvar</button></div>' +
     "</form></li>";
@@ -117,8 +135,55 @@ function formTipo(e) {
     '<div class="novo-tipo-grid">' +
       '<div class="campo"><label for="tp-' + id + '">Preço</label><div class="prefixo"><span>R$</span><input id="tp-' + id + '" name="preco" type="number" min="0" step="0.01" required placeholder="0,00"></div></div>' +
       '<div class="campo"><label for="tq-' + id + '">Quantidade</label><input id="tq-' + id + '" name="qtd" type="number" min="1" step="1" required placeholder="Ex.: 100"></div>' +
-    "</div>" +
+    "</div>" + camposPeriodo("n" + id) +
     '<div class="novo-tipo-acoes"><button class="btn sec" type="button" data-acao="fechar-tipo">Cancelar</button><button class="btn">Salvar ingresso</button></div></form>';
+}
+
+// ---------- Cupons de um evento ----------
+const descontoCupom = (c) => (c.tipo === "percentual" ? Number(c.valor).toLocaleString("pt-BR") + "%" : brl(c.valor) + " por ingresso");
+function linhaCupom(c) {
+  const vencido = c.valido_ate && new Date(c.valido_ate) <= new Date();
+  const esgotado = c.limite_usos !== null && c.usos >= c.limite_usos;
+  const [classe, situacao] = !c.ativo ? ["", "Desativado"] : vencido ? ["", "Vencido"] : esgotado ? ["", "Esgotado"] : ["publicado", "Ativo"];
+  return '<li class="cupom-linha"><div class="tipo-info"><b>' + esc(c.codigo) + "</b><span>" + descontoCupom(c) + "</span></div>" +
+    '<div class="cupom-dados"><span class="badge ' + classe + '">' + situacao + "</span><small>" + (c.limite_usos === null ? c.usos + " uso(s)" : c.usos + " de " + c.limite_usos + " usos") +
+      (c.valido_ate ? " · até " + dataCurtaBR(c.valido_ate) : "") + "</small></div>" +
+    '<div class="tipo-botoes"><button class="btn-texto" type="button" data-acao="cupom-ativo" data-cupom="' + c.id + '">' + (c.ativo ? "Desativar" : "Reativar") + "</button>" +
+      (c.usos ? "" : '<button class="icone-btn" type="button" data-acao="cupom-del" data-cupom="' + c.id + '" aria-label="Apagar cupom ' + esc(c.codigo) + '" title="Apagar cupom">' + ic.lixo + "</button>") + "</div></li>";
+}
+function formCupom(id) {
+  return '<form class="novo-tipo" data-acao="novo-cupom">' +
+    '<div class="campo"><label for="cc-' + id + '">Código</label><input id="cc-' + id + '" class="cupom-cod" name="codigo" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_\\-]+" title="Letras sem acento, números, - ou _" autocomplete="off" placeholder="Ex.: AMIGOS10"></div>' +
+    '<div class="novo-tipo-grid">' +
+      '<div class="campo"><label for="ct-' + id + '">Tipo de desconto</label><select id="ct-' + id + '" name="tipo"><option value="percentual">Porcentagem (%)</option><option value="valor">Reais (R$) por ingresso</option></select></div>' +
+      '<div class="campo"><label for="cv-' + id + '">Desconto</label><input id="cv-' + id + '" name="valor" type="number" min="0.01" max="100" step="0.01" required placeholder="Ex.: 10"></div>' +
+      '<div class="campo"><label for="cl-' + id + '">Limite de compras <span class="opcional">(opcional)</span></label><input id="cl-' + id + '" name="limite" type="number" min="1" max="1000000" step="1" placeholder="Sem limite"></div>' +
+      '<div class="campo"><label for="cd-' + id + '">Válido até <span class="opcional">(opcional)</span></label><input id="cd-' + id + '" name="validade" type="datetime-local"></div>' +
+    "</div>" +
+    '<div class="novo-tipo-acoes"><button class="btn sec" type="button" data-acao="cupom-fechar">Cancelar</button><button class="btn">Criar cupom</button></div></form>';
+}
+function secaoCupons(id) {
+  id = String(id);
+  const aberto = cuponsAbertos.has(id), lista = cupons[id];
+  return '<section class="ev-ingressos ev-cupons"><button class="cupons-abrir" type="button" data-acao="cupons-abrir" aria-expanded="' + aberto + '">' + ic.cupom + "<span>Cupons de desconto" + (lista && lista.length ? " (" + lista.length + ")" : "") + '</span><i aria-hidden="true"></i></button>' +
+    (!aberto ? "" : !lista ? '<p class="tipos-vazio">Carregando…</p>' :
+      '<ul class="tipos-lista">' + (lista.map(linhaCupom).join("") || '<li class="tipos-vazio">Nenhum cupom ainda. Crie um código e divulgue para quem quiser.</li>') + "</ul>" +
+      (cupomForm.has(id) ? formCupom(id) : '<button class="add-tipo" type="button" data-acao="cupom-novo">' + ic.mais + "Criar cupom</button>")) +
+    "</section>";
+}
+function redesenharCupons(id) {
+  const el = document.querySelector('.ev-card[data-id="' + id + '"] .ev-cupons');
+  if (el) el.outerHTML = secaoCupons(id);
+}
+// Roda a mudança (se houver), recarrega os cupons do evento e redesenha só essa parte
+async function mudarCupons(id, fn, okTexto) {
+  try {
+    if (fn) await fn();
+    cupons[id] = await api("/eventos/" + id + "/cupons");
+    if (okTexto) aviso(okTexto, true);
+    redesenharCupons(id);
+    return true;
+  } catch (e) { aviso(e.message); return false; }
 }
 
 function card(e) {
@@ -142,7 +207,7 @@ function card(e) {
     '<section class="ev-ingressos"><div class="ev-sec"><h4>Ingressos</h4>' + (tipos.length ? "<span>" + vendidos + " de " + total + " vendidos</span>" : "") + "</div>" +
       '<ul class="tipos-lista">' + (tipos.map((t) => linhaTipo(t, !finalizado)).join("") || '<li class="tipos-vazio">Nenhum tipo de ingresso ainda.</li>') + "</ul>" +
       (finalizado ? "" : abertos.has(String(e.id)) ? formTipo(e) : '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>") +
-    "</section>" +
+    "</section>" + (finalizado ? "" : secaoCupons(e.id)) +
     '<footer class="ev-acoes"><a class="btn-texto" href="relatorio.html?id=' + e.id + '">' + ic.grafico + "Ver relatório</a>" +
       '<div class="ev-acoes-dir">' +
         (finalizado ? "" : '<button class="btn-texto" data-acao="status" data-status="cancelado">Cancelar evento</button>') +
@@ -257,6 +322,19 @@ $("eventos").onclick = (ev) => {
     cartao.querySelector(".novo-tipo input").focus();
   }
   if (a === "editar-evento") abrirEdicao(id);
+  if (a === "cupons-abrir") {
+    if (cuponsAbertos.has(id)) cuponsAbertos.delete(id);
+    else { cuponsAbertos.add(id); if (!cupons[id]) mudarCupons(id); }
+    redesenharCupons(id);
+    cartao.querySelector(".cupons-abrir").focus();
+  }
+  if (a === "cupom-novo") { cupomForm.add(id); redesenharCupons(id); cartao.querySelector(".ev-cupons form input").focus(); }
+  if (a === "cupom-fechar") { cupomForm.delete(id); redesenharCupons(id); }
+  if (a === "cupom-ativo") {
+    const c = cupons[id].find((x) => String(x.id) === b.dataset.cupom);
+    mudarCupons(id, () => api("/eventos/" + id + "/cupons/" + c.id, { metodo: "PATCH", corpo: { ativo: !c.ativo } }), "Cupom " + c.codigo + (c.ativo ? " desativado." : " reativado."));
+  }
+  if (a === "cupom-del" && confirm("Apagar este cupom?")) mudarCupons(id, () => api("/eventos/" + id + "/cupons/" + b.dataset.cupom, { metodo: "DELETE" }), "Cupom apagado.");
   if (a === "editar-tipo" || a === "cancelar-tipo") {
     editandoTipo = a === "editar-tipo" ? id + ":" + b.dataset.tipo : null;
     cartao.outerHTML = card(eventos[id]);
@@ -281,11 +359,27 @@ $("eventos").onclick = (ev) => {
   if (a === "del-tipo" && confirm("Remover este ingresso?")) rodar(() => api("/eventos/" + id + "/tipos-ingresso/" + b.dataset.tipo, { metodo: "DELETE" }), "Ingresso removido.");
 };
 
+// Porcentagem vai até 100; em reais não há esse limite
+$("eventos").onchange = (ev) => {
+  if (ev.target.name === "tipo" && ev.target.form.dataset.acao === "novo-cupom") ev.target.form.valor.max = ev.target.value === "percentual" ? 100 : 99999999;
+};
+
 $("eventos").onsubmit = async (ev) => {
   ev.preventDefault();
   const f = ev.target, id = f.closest(".ev-card").dataset.id;
   if (f.dataset.acao === "salvar-tipo") return salvarTipo(f, id);
-  await rodar(() => api("/eventos/" + id + "/tipos-ingresso", { metodo: "POST", corpo: { nome: f.nome.value, preco: Number(f.preco.value).toFixed(2), quantidade_total: Number(f.qtd.value) } }), "Ingresso adicionado.");
+  if (f.dataset.acao === "novo-cupom") {
+    const botao = f.querySelector(".btn:not(.sec)"), codigo = f.codigo.value.trim().toUpperCase();
+    botao.disabled = true;
+    const criou = await mudarCupons(id, async () => {
+      await api("/eventos/" + id + "/cupons", { metodo: "POST", corpo: {
+        codigo, tipo: f.tipo.value, valor: Number(f.valor.value).toFixed(2), limite_usos: Number(f.limite.value) || null, valido_ate: f.validade.value || null } });
+      cupomForm.delete(id);
+    }, "Cupom " + codigo + " criado.");
+    if (!criou) botao.disabled = false; // continua aberto, com o que foi digitado
+    return;
+  }
+  await rodar(() => api("/eventos/" + id + "/tipos-ingresso", { metodo: "POST", corpo: { nome: f.nome.value, preco: Number(f.preco.value).toFixed(2), quantidade_total: Number(f.qtd.value), vendas_inicio: f.inicio.value || null, vendas_fim: f.fim.value || null } }), "Ingresso adicionado.");
   // Formulário continua aberto para adicionar o próximo
   const campo = document.querySelector('.ev-card[data-id="' + id + '"] .novo-tipo input');
   if (campo) campo.focus();
@@ -298,6 +392,8 @@ async function salvarTipo(f, idEvento) {
   if (nome !== t.nome) mudou.nome = nome;
   if (preco !== Number(t.preco).toFixed(2)) mudou.preco = preco;
   if (qtd !== t.quantidade_total) mudou.quantidade_total = qtd;
+  if (f.inicio.value !== (t.vendas_inicio ? paraCampoData(t.vendas_inicio) : "")) mudou.vendas_inicio = f.inicio.value || null;
+  if (f.fim.value !== (t.vendas_fim ? paraCampoData(t.vendas_fim) : "")) mudou.vendas_fim = f.fim.value || null;
   if (!Object.keys(mudou).length) {
     editandoTipo = null;
     f.closest(".ev-card").outerHTML = card(eventos[idEvento]);

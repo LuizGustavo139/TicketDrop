@@ -418,6 +418,37 @@ a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-dec
 .evp-compra .msg{margin:0 0 10px}
 @media(max-width:860px){.evp-corpo{grid-template-columns:1fr}.evp-compra{position:static;order:-1}.evp-topo{padding:26px 22px 22px}}
 
+/* ===== Período de venda e cupons ===== */
+.campo select{width:100%;height:44px;padding:0 12px;border:1.5px solid var(--linha);border-radius:10px;background:#fff}
+.periodo{margin-top:14px}
+.periodo summary{width:fit-content;cursor:pointer;font-weight:600;font-size:.88rem;color:var(--acento)}
+.periodo .dica{margin:8px 0 0}
+.tipo-info .tipo-periodo{display:block;color:var(--suave);font-size:.8rem;line-height:1.35}
+.tipo-info .tipo-periodo.breve{color:#8a5a00;font-weight:600}
+.tipo-info .tipo-periodo.fim{color:var(--erro);font-weight:600}
+.cupons-abrir{display:flex;align-items:center;gap:8px;width:100%;padding:6px 0;border:0;background:none;font:700 1rem "Bricolage Grotesque",sans-serif;color:var(--tinta);cursor:pointer;text-align:left}
+.cupons-abrir span{flex:1}
+.cupons-abrir i{width:8px;height:8px;margin:0 6px 4px;border:solid var(--suave);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
+.cupons-abrir[aria-expanded="true"] i{transform:rotate(225deg);margin-bottom:-4px}
+.cupons-abrir+*{margin-top:8px}
+.cupom-linha{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 14px;align-items:center;padding:12px 10px 12px 16px}
+.cupom-linha+.cupom-linha{border-top:1px solid var(--linha)}
+.cupom-dados{text-align:right}
+.cupom-dados small{display:block;margin-top:3px;color:var(--suave);font-size:.8rem}
+.cupom-cod:not(:placeholder-shown),#cupom-codigo:not(:placeholder-shown){text-transform:uppercase}
+.evp-cupom{padding:14px 0;border-top:1px dashed var(--linha)}
+.evp-cupom form{display:flex;gap:8px}
+.evp-cupom input{flex:1;min-width:0;height:42px;padding:0 12px;border:1.5px solid var(--linha);border-radius:10px}
+.evp-cupom .btn{padding:0 16px;border-radius:10px}
+.cupom-ok{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px 8px 14px;border-radius:10px;background:#e3f5e9;color:var(--ok);font-size:.92rem}
+.cupom-erro{display:block;margin-top:6px;color:var(--erro);font-weight:600}
+.evp-total s{margin-right:4px;color:var(--suave);font-weight:400;font-size:.95rem}
+.evp-tipo small{display:block}
+.bilhete-transferir,.bilhete-cancelar{vertical-align:middle}
+.bilhete-cancelar{margin-top:10px;padding:6px 10px;font-size:.88rem}
+.dlg-sub{margin:6px 0 0;color:var(--suave);font-size:.92rem}
+@media(max-width:560px){.cupom-linha{grid-template-columns:minmax(0,1fr) auto}.cupom-dados{grid-row:2;grid-column:1/-1;text-align:left}}
+
 /* ===== Meus ingressos agrupados ===== */
 .mi-grupo{margin-bottom:26px}
 .mi-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px}
