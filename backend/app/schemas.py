@@ -1,10 +1,10 @@
 """Schemas (o que a API recebe e devolve)."""
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.categorias import Categoria
 
@@ -133,6 +133,8 @@ class TipoIngressoCriar(BaseModel):
     nome: str = Field(min_length=1, max_length=80, examples=["Pista"])
     preco: Decimal = Field(ge=0, max_digits=10, decimal_places=2, examples=["50.00"])
     quantidade_total: int = Field(gt=0, examples=[200])
+    vendas_inicio: datetime | None = Field(default=None, description="Quando a venda abre (nulo = já aberta)")
+    vendas_fim: datetime | None = Field(default=None, description="Quando a venda fecha (nulo = até o evento)")
 
 
 class TipoIngressoAtualizar(BaseModel):
@@ -141,6 +143,8 @@ class TipoIngressoAtualizar(BaseModel):
     nome: str | None = Field(default=None, min_length=1, max_length=80)
     preco: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     quantidade_total: int | None = Field(default=None, gt=0)
+    vendas_inicio: datetime | None = Field(default=None, description="Envie null para tirar")
+    vendas_fim: datetime | None = Field(default=None, description="Envie null para tirar")
 
 
 class TipoIngressoResposta(BaseModel):
@@ -153,6 +157,66 @@ class TipoIngressoResposta(BaseModel):
     quantidade_total: int
     quantidade_vendida: int
     disponiveis: int
+    vendas_inicio: datetime | None = None
+    vendas_fim: datetime | None = None
+    situacao_venda: Literal["em_breve", "aberta", "encerrada"] = Field(
+        default="aberta", description="Pelo período de venda; não considera se está esgotado"
+    )
+
+
+# ------------------------------------------------------------------- Cupons
+CodigoCupom = Annotated[
+    str,
+    BeforeValidator(lambda v: v.strip().upper() if isinstance(v, str) else v),
+    Field(pattern=r"^[A-Z0-9_-]{3,30}$", description="3 a 30 letras sem acento, números, - ou _", examples=["AMIGOS10"]),
+]
+
+
+class CupomCriar(BaseModel):
+    codigo: CodigoCupom
+    tipo: Literal["percentual", "valor"] = Field(description="`percentual` (%) ou `valor` (R$ em cada ingresso)")
+    valor: Decimal = Field(gt=0, max_digits=10, decimal_places=2, examples=["10"])
+    limite_usos: int | None = Field(
+        default=None, gt=0, le=1_000_000, description="Quantas compras podem usar (nulo = sem limite)"
+    )
+    valido_ate: datetime | None = Field(default=None, description="Nulo = até o evento")
+
+    @model_validator(mode="after")
+    def percentual_ate_100(self):
+        if self.tipo == "percentual" and self.valor > 100:
+            raise ValueError("O desconto em porcentagem vai até 100%")
+        return self
+
+
+class CupomAtualizar(BaseModel):
+    limite_usos: int | None = Field(default=None, gt=0, le=1_000_000, description="Envie null para tirar o limite")
+    valido_ate: datetime | None = Field(default=None, description="Envie null para tirar a validade")
+    ativo: bool | None = None
+
+
+class CupomResposta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    codigo: str
+    tipo: str
+    valor: Decimal
+    limite_usos: int | None
+    usos: int
+    valido_ate: datetime | None
+    ativo: bool
+
+
+class CupomConferir(BaseModel):
+    codigo: CodigoCupom
+
+
+class CupomConferido(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    codigo: str
+    tipo: str
+    valor: Decimal
 
 
 # ------------------------------------------------------------------ Eventos
@@ -203,6 +267,7 @@ class ItemPedido(BaseModel):
 
 class PedidoCriar(BaseModel):
     itens: list[ItemPedido] = Field(min_length=1, max_length=10)
+    cupom: CodigoCupom | None = Field(default=None, description="Código de desconto (só em compras de um único evento)")
 
 
 class EventoMini(BaseModel):
@@ -232,6 +297,9 @@ class IngressoDetalhe(BaseModel):
     status: str
     usado_em: datetime | None
     preco_pago: Decimal = Field(description="Preço pago na compra (não muda se o organizador alterar o preço depois)")
+    cancelavel_ate: datetime | None = Field(
+        default=None, description="Até quando quem comprou pode cancelar este ingresso (nulo = não pode)"
+    )
     tipo_ingresso: TipoIngressoMini
 
 
@@ -239,7 +307,9 @@ class PedidoResposta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    valor_total: Decimal
+    valor_total: Decimal = Field(description="Valor pago, já com o desconto")
+    desconto: Decimal = Decimal("0")
+    cupom_codigo: str | None = None
     status: str
     criado_em: datetime
     ingressos: list[IngressoDetalhe]

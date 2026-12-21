@@ -2,6 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 FUSO_BR = timezone(timedelta(hours=-3))
 
+# O cliente pode cancelar um ingresso que comprou até este tempo antes do evento
+PRAZO_CANCELAMENTO = timedelta(hours=24)
+
 
 def com_fuso(data: datetime) -> datetime:
     """Se a data veio sem fuso horário, assume o horário de Brasília."""

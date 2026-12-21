@@ -70,6 +70,18 @@ def _carregar_tipo(db: Session, evento: Evento, tipo_id: int) -> TipoIngresso:
     return tipo
 
 
+def _conferir_periodo(inicio: datetime | None, fim: datetime | None) -> None:
+    if inicio and fim and _com_fuso(fim) <= _com_fuso(inicio):
+        raise HTTPException(422, "O fim das vendas deve ser depois do início")
+
+
+def _tem_ingressos(db: Session, *filtros) -> bool:
+    """Já houve alguma venda? Conta também os cancelados, que continuam no histórico."""
+    return db.scalar(
+        select(Ingresso.id).join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id).where(*filtros).limit(1)
+    ) is not None
+
+
 def _encerrar_passados(db: Session, organizador_id: int) -> None:
     """Marca como encerrados os eventos publicados que já aconteceram."""
     db.execute(
@@ -141,7 +153,7 @@ def _so_campos_enviados(dados) -> dict:
     """Pega só o que o cliente mandou. Campos obrigatórios não aceitam null."""
     campos = dados.model_dump(exclude_unset=True)
     # Campos opcionais podem ser apagados enviando null
-    return {k: v for k, v in campos.items() if v is not None or k in ("descricao", "categoria")}
+    return {k: v for k, v in campos.items() if v is not None or k in ("descricao", "categoria", "vendas_inicio", "vendas_fim")}
 
 
 # ------------------------------------------------------------ rotas públicas
@@ -316,10 +328,10 @@ def apagar_evento(
 ):
     evento = _carregar_evento(db, evento_id)
     _exigir_dono(evento, usuario)
-    if any(t.quantidade_vendida > 0 for t in evento.tipos_ingresso):
+    if _tem_ingressos(db, TipoIngresso.evento_id == evento.id):
         raise HTTPException(
             409,
-            "Evento com ingressos vendidos não pode ser apagado. "
+            "Evento com ingressos vendidos (mesmo que cancelados) não pode ser apagado. "
             "Mude o status para 'cancelado'.",
         )
     db.delete(evento)
@@ -346,11 +358,14 @@ def criar_tipo_ingresso(
     if evento.status in ("cancelado", "encerrado"):
         raise HTTPException(409, f"Evento {evento.status} não aceita novos ingressos")
 
+    _conferir_periodo(dados.vendas_inicio, dados.vendas_fim)
     tipo = TipoIngresso(
         evento_id=evento.id,
         nome=dados.nome,
         preco=dados.preco,
         quantidade_total=dados.quantidade_total,
+        vendas_inicio=dados.vendas_inicio and _com_fuso(dados.vendas_inicio),
+        vendas_fim=dados.vendas_fim and _com_fuso(dados.vendas_fim),
     )
     db.add(tipo)
     db.commit()
@@ -384,6 +399,11 @@ def atualizar_tipo_ingresso(
             "a quantidade total não pode ficar abaixo disso",
         )
 
+    for campo in ("vendas_inicio", "vendas_fim"):
+        if campos.get(campo):
+            campos[campo] = _com_fuso(campos[campo])
+    _conferir_periodo(campos.get("vendas_inicio", tipo.vendas_inicio), campos.get("vendas_fim", tipo.vendas_fim))
+
     for campo, valor in campos.items():
         setattr(tipo, campo, valor)
     db.commit()
@@ -407,8 +427,8 @@ def apagar_tipo_ingresso(
     _exigir_dono(evento, usuario)
     tipo = _carregar_tipo(db, evento, tipo_id)
 
-    if tipo.quantidade_vendida > 0:
-        raise HTTPException(409, "Esse tipo já tem ingressos vendidos e não pode ser apagado")
+    if _tem_ingressos(db, TipoIngresso.id == tipo.id):
+        raise HTTPException(409, "Esse tipo já tem ingressos vendidos (mesmo que cancelados) e não pode ser apagado")
     if evento.status == "publicado" and len(evento.tipos_ingresso) == 1:
         raise HTTPException(
             409, "Evento publicado precisa de pelo menos um tipo de ingresso"

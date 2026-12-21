@@ -75,11 +75,35 @@ CREATE TABLE tipos_ingresso (
   preco               NUMERIC(10,2) NOT NULL CHECK (preco >= 0),
   quantidade_total    INT NOT NULL CHECK (quantidade_total > 0),
   quantidade_vendida  INT NOT NULL DEFAULT 0 CHECK (quantidade_vendida >= 0),
+  -- Período de venda do lote (nulo = sem limite daquele lado)
+  vendas_inicio       TIMESTAMPTZ,
+  vendas_fim          TIMESTAMPTZ,
+  CONSTRAINT tipos_ingresso_periodo_check CHECK (vendas_fim > vendas_inicio),
   CONSTRAINT ck_nao_vender_alem_do_estoque
     CHECK (quantidade_vendida <= quantidade_total)
 );
 
 CREATE INDEX idx_tipos_evento ON tipos_ingresso (evento_id);
+
+-- -----------------------------------------------------
+-- Cupons de desconto de cada evento
+-- -----------------------------------------------------
+CREATE TABLE cupons (
+  id           INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  evento_id    INT NOT NULL REFERENCES eventos(id) ON DELETE CASCADE,
+  codigo       VARCHAR(30) NOT NULL,                    -- sempre em maiúsculas
+  tipo         VARCHAR(20) NOT NULL                     -- valor = R$ em cada ingresso
+               CONSTRAINT cupons_tipo_check CHECK (tipo IN ('percentual', 'valor')),
+  valor        NUMERIC(10,2) NOT NULL,
+  limite_usos  INT CONSTRAINT cupons_limite_check CHECK (limite_usos > 0),
+  usos         INT NOT NULL DEFAULT 0 CONSTRAINT cupons_usos_check CHECK (usos >= 0),
+  valido_ate   TIMESTAMPTZ,
+  ativo        BOOLEAN NOT NULL DEFAULT TRUE,
+  criado_em    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT cupons_evento_codigo_key UNIQUE (evento_id, codigo),
+  CONSTRAINT cupons_valor_check
+    CHECK (valor > 0 AND (tipo <> 'percentual' OR valor <= 100))
+);
 
 -- -----------------------------------------------------
 -- Pedidos (uma compra pode ter vários ingressos)
@@ -90,8 +114,14 @@ CREATE TABLE pedidos (
   valor_total  NUMERIC(10,2) NOT NULL,
   status       VARCHAR(20) NOT NULL DEFAULT 'pendente'
                CHECK (status IN ('pendente', 'pago', 'cancelado')),
-  criado_em    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  criado_em    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  -- Cupom usado e quanto ele descontou (o valor_total já vem com o desconto)
+  cupom_id     INT REFERENCES cupons(id),
+  desconto     NUMERIC(10,2) NOT NULL DEFAULT 0
+               CONSTRAINT pedidos_desconto_check CHECK (desconto >= 0)
 );
+
+CREATE INDEX idx_pedidos_cupom ON pedidos (cupom_id) WHERE cupom_id IS NOT NULL;
 
 CREATE INDEX idx_pedidos_usuario ON pedidos (usuario_id);
 

@@ -14,11 +14,15 @@ from app.models import Ingresso, Pedido, TipoIngresso, Transferencia, Usuario
 from app.routers.pedidos import MAX_POR_PESSOA
 from app.routers.relatorios import calcular_placar
 from app.schemas import IngressoDetalhe, TransferirIngresso, ValidacaoResposta, ValidarIngresso
-from app.utils import com_fuso, formatar_data_br
+from app.utils import com_fuso, formatar_brl, formatar_data_br
+from app.vendas import cancelar_e_devolver_vagas
 
 router = APIRouter(prefix="/ingressos", tags=["Ingressos"])
 
-_CARREGAR_TUDO = selectinload(Ingresso.tipo_ingresso).selectinload(TipoIngresso.evento)
+_CARREGAR_TUDO = (
+    selectinload(Ingresso.tipo_ingresso).selectinload(TipoIngresso.evento),
+    selectinload(Ingresso.pedido),
+)
 
 
 @router.get("/meus", response_model=list[IngressoDetalhe], summary="Listar meus ingressos")
@@ -31,7 +35,7 @@ def listar_meus_ingressos(
         select(Ingresso)
         .join(Pedido, Ingresso.pedido_id == Pedido.id)
         .where(Ingresso.dono_id == usuario.id, Pedido.status == "pago")
-        .options(_CARREGAR_TUDO)
+        .options(*_CARREGAR_TUDO)
         .order_by(Ingresso.id.desc())
     ).all()
 
@@ -57,7 +61,7 @@ def validar_ingresso(
         ingresso = db.scalar(
             select(Ingresso)
             .where(Ingresso.codigo_qr == dados.codigo_qr)
-            .options(_CARREGAR_TUDO)
+            .options(*_CARREGAR_TUDO)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
@@ -88,7 +92,7 @@ def validar_ingresso(
     ingresso = db.scalar(
         select(Ingresso)
         .where(Ingresso.id == ingresso.id)
-        .options(_CARREGAR_TUDO)
+        .options(*_CARREGAR_TUDO)
         .execution_options(populate_existing=True)
     )
     dono = db.get(Usuario, ingresso.dono_id)
@@ -151,7 +155,7 @@ def transferir_ingresso(
             select(Ingresso)
             .join(Pedido, Ingresso.pedido_id == Pedido.id)
             .where(Ingresso.id == ingresso_id, Pedido.status == "pago")
-            .options(_CARREGAR_TUDO)
+            .options(*_CARREGAR_TUDO)
             .with_for_update(of=Ingresso)
             .execution_options(populate_existing=True)
         )
@@ -204,6 +208,87 @@ def transferir_ingresso(
     return db.scalar(
         select(Ingresso)
         .where(Ingresso.id == ingresso_id)
-        .options(_CARREGAR_TUDO)
+        .options(*_CARREGAR_TUDO)
+        .execution_options(populate_existing=True)
+    )
+
+
+# ------------------------------------------------------------- cancelamento
+def avisar_cancelamento_ingresso(email: str, nome: str, evento: str, quando: str, tipo: str, valor: str) -> None:
+    """Comprovante para quem cancelou o próprio ingresso. Roda depois da resposta."""
+    observacao = "O pagamento neste projeto é simulado, então não há valor a devolver."
+    try:
+        correio.enviar_email(
+            para=email,
+            assunto=f"Ingresso cancelado: {evento}",
+            texto=(
+                f"Olá, {nome}!\n\nSeu ingresso ({tipo}, {valor}) de \"{evento}\" ({quando}) foi cancelado a seu "
+                f"pedido e não vale mais na entrada.\n\n{observacao}"
+            ),
+            html=correio.html_simples(
+                "Ingresso cancelado",
+                [f"Olá, {html.escape(nome)}! Seu ingresso ({html.escape(tipo)}, {valor}) de <b>{html.escape(evento)}</b> "
+                 f"({html.escape(quando)}) foi cancelado a seu pedido e não vale mais na entrada."],
+                "",
+                [observacao],
+            ),
+        )
+    except correio.FalhaEnvio:
+        pass
+
+
+@router.post(
+    "/{ingresso_id}/cancelar",
+    response_model=IngressoDetalhe,
+    summary="Cancelar um ingresso comprado",
+    description=(
+        "Cancela um ingresso que você comprou, até 24 horas antes do evento. É definitivo, e a vaga "
+        "volta para a venda. Ingressos recebidos por transferência não podem ser cancelados por quem recebeu."
+    ),
+    responses={
+        404: {"description": "Ingresso não encontrado"},
+        409: {"description": "Ingresso usado/cancelado, recebido de outra pessoa ou fora do prazo"},
+    },
+)
+def cancelar_ingresso(
+    ingresso_id: int,
+    background: BackgroundTasks,
+    usuario: Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    try:
+        # FOR UPDATE: não cancela enquanto o ingresso é validado ou transferido
+        ingresso = db.scalar(
+            select(Ingresso)
+            .where(Ingresso.id == ingresso_id)
+            .options(*_CARREGAR_TUDO)
+            .with_for_update(of=Ingresso)
+            .execution_options(populate_existing=True)
+        )
+        if ingresso is None or ingresso.dono_id != usuario.id or ingresso.pedido.status != "pago":
+            raise HTTPException(404, "Ingresso não encontrado")
+        if ingresso.status != "valido":
+            raise HTTPException(409, "Só ingressos válidos (ainda não usados) podem ser cancelados")
+        if ingresso.pedido.usuario_id != usuario.id:
+            raise HTTPException(409, "Este ingresso foi transferido para você. Só quem comprou pode cancelar.")
+        if ingresso.cancelavel_ate is None:
+            raise HTTPException(409, "O prazo para cancelar terminou: é até 24 horas antes do evento")
+
+        tipo, evento = ingresso.tipo_ingresso, ingresso.tipo_ingresso.evento
+        aviso = (
+            usuario.email, usuario.nome, evento.titulo, formatar_data_br(evento.data_hora),
+            tipo.nome, formatar_brl(ingresso.preco_pago),
+        )
+        cancelar_e_devolver_vagas(db, [ingresso])
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    background.add_task(avisar_cancelamento_ingresso, *aviso)
+    return db.scalar(
+        select(Ingresso)
+        .where(Ingresso.id == ingresso_id)
+        .options(*_CARREGAR_TUDO)
         .execution_options(populate_existing=True)
     )

@@ -4,13 +4,14 @@ As tabelas são criadas pelas migrações do Alembic (pasta migrations/), então
 NÃO usamos Base.metadata.create_all() aqui.
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import CHAR, Boolean, DateTime, ForeignKey, LargeBinary, Numeric, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.utils import PRAZO_CANCELAMENTO, com_fuso
 
 
 class Usuario(Base):
@@ -76,12 +77,41 @@ class TipoIngresso(Base):
     preco: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     quantidade_total: Mapped[int]
     quantidade_vendida: Mapped[int] = mapped_column(server_default="0")
+    # Período de venda deste lote (nulo = sem limite daquele lado)
+    vendas_inicio: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    vendas_fim: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     evento: Mapped["Evento"] = relationship(back_populates="tipos_ingresso")
 
     @property
     def disponiveis(self) -> int:
         return self.quantidade_total - self.quantidade_vendida
+
+    @property
+    def situacao_venda(self) -> str:
+        """em_breve, aberta ou encerrada, conforme o período de venda."""
+        agora = datetime.now(timezone.utc)
+        if self.vendas_inicio and agora < com_fuso(self.vendas_inicio):
+            return "em_breve"
+        if self.vendas_fim and agora >= com_fuso(self.vendas_fim):
+            return "encerrada"
+        return "aberta"
+
+
+class Cupom(Base):
+    """Código de desconto de um evento."""
+    __tablename__ = "cupons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evento_id: Mapped[int] = mapped_column(ForeignKey("eventos.id", ondelete="CASCADE"))
+    codigo: Mapped[str] = mapped_column(String(30))  # sempre em maiúsculas
+    tipo: Mapped[str] = mapped_column(String(20))  # percentual, ou valor (R$ em cada ingresso)
+    valor: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    limite_usos: Mapped[int | None]  # nulo = sem limite. Um uso = uma compra
+    usos: Mapped[int] = mapped_column(server_default="0")
+    valido_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ativo: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Pedido(Base):
@@ -91,6 +121,9 @@ class Pedido(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     valor_total: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     status: Mapped[str] = mapped_column(String(20), server_default="pendente")
+    cupom_id: Mapped[int | None] = mapped_column(ForeignKey("cupons.id"))
+    # Quanto o cupom descontou. O valor_total já vem com o desconto
+    desconto: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -98,6 +131,11 @@ class Pedido(Base):
     ingressos: Mapped[list["Ingresso"]] = relationship(
         back_populates="pedido", order_by="Ingresso.id"
     )
+    cupom: Mapped["Cupom | None"] = relationship()
+
+    @property
+    def cupom_codigo(self) -> str | None:
+        return self.cupom.codigo if self.cupom else None
 
 
 class Ingresso(Base):
@@ -119,6 +157,19 @@ class Ingresso(Base):
 
     pedido: Mapped["Pedido"] = relationship(back_populates="ingressos")
     tipo_ingresso: Mapped["TipoIngresso"] = relationship()
+
+    @property
+    def cancelavel_ate(self) -> datetime | None:
+        """Até quando quem comprou pode cancelar. Nulo = este ingresso não pode ser cancelado."""
+        evento = self.tipo_ingresso.evento
+        if (
+            self.status != "valido"
+            or self.dono_id != self.pedido.usuario_id  # recebido por transferência
+            or evento.status in ("cancelado", "encerrado")
+        ):
+            return None
+        limite = com_fuso(evento.data_hora) - PRAZO_CANCELAMENTO
+        return limite if datetime.now(timezone.utc) < limite else None
 
 
 class FalhaLogin(Base):

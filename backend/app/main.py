@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import admin, auth, eventos, ingressos, pedidos, relatorios
+from app.routers import admin, auth, cupons, eventos, ingressos, pedidos, relatorios
 
 DESCRICAO = """
 API para venda e validação de ingressos de eventos.
@@ -29,6 +29,7 @@ e trocar a senha invalida os tokens emitidos antes.
 TAGS = [
     {"name": "Autenticação", "description": "Cadastro, login e dados do usuário logado."},
     {"name": "Eventos", "description": "Consulta pública de eventos. Criação, edição, publicação e tipos de ingresso (organizador)."},
+    {"name": "Cupons", "description": "Códigos de desconto de cada evento."},
     {"name": "Pedidos", "description": "Compra de ingressos, em transação única e sem venda acima do estoque."},
     {"name": "Ingressos", "description": "Ingressos do usuário e validação do QR Code na entrada."},
     {"name": "Relatórios", "description": "Vendas, receita e entradas dos eventos do organizador."},
@@ -38,7 +39,7 @@ TAGS = [
 
 app = FastAPI(
     title="Sistema de Ingressos",
-    version="0.5.0",
+    version="0.6.0",
     description=DESCRICAO,
     openapi_tags=TAGS,
 )
@@ -56,6 +57,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(eventos.router)
+app.include_router(cupons.router)
 app.include_router(pedidos.router)
 app.include_router(ingressos.router)
 app.include_router(relatorios.router)

@@ -14,24 +14,26 @@ from app.deps import get_usuario_atual
 from app.models import Evento, Ingresso, Pedido, TipoIngresso, Usuario
 from app.schemas import PedidoCriar, PedidoResposta
 from app.utils import com_fuso, formatar_brl, formatar_data_br
+from app.vendas import buscar_cupom, preco_com_cupom
 
 router = APIRouter(prefix="/pedidos", tags=["Pedidos"])
 
 MAX_POR_TIPO = 10    # por compra, em cada tipo de ingresso
 MAX_POR_PESSOA = 10  # por evento, somando todas as compras da pessoa
 
-# Carrega o pedido já com ingressos, tipos e eventos (evita consultas extras na resposta)
+# Carrega o pedido já com ingressos, tipos, eventos e cupom (evita consultas extras na resposta)
 _CARREGAR_TUDO = (
     selectinload(Pedido.ingressos)
     .selectinload(Ingresso.tipo_ingresso)
-    .selectinload(TipoIngresso.evento)
+    .selectinload(TipoIngresso.evento),
+    selectinload(Pedido.cupom),
 )
 
 
 def _carregar_pedido(db: Session, pedido_id: int) -> Pedido:
     return db.scalars(
         select(Pedido)
-        .options(_CARREGAR_TUDO)
+        .options(*_CARREGAR_TUDO)
         .where(Pedido.id == pedido_id)
         .execution_options(populate_existing=True)
     ).one()
@@ -44,8 +46,8 @@ def _carregar_pedido(db: Session, pedido_id: int) -> Pedido:
     summary="Comprar ingressos",
     responses={
         401: {"description": "Token inválido ou expirado"},
-        404: {"description": "Tipo de ingresso não encontrado"},
-        409: {"description": "Evento fora de venda, já realizado, ingressos esgotados ou limite por pessoa atingido"},
+        404: {"description": "Tipo de ingresso não encontrado ou cupom inválido"},
+        409: {"description": "Evento ou lote fora de venda, já realizado, ingressos esgotados, cupom vencido/esgotado ou limite por pessoa atingido"},
         422: {"description": "Dados inválidos ou mais de 10 ingressos por tipo"},
     },
 )
@@ -63,6 +65,8 @@ def criar_pedido(
 
     Cada pessoa pode ter no máximo MAX_POR_PESSOA ingressos por evento, somando
     todas as suas compras (ingressos cancelados não contam).
+
+    Com `cupom`, cada ingresso é vendido com o desconto (o `preco_pago` já sai menor).
 
     O pagamento é SIMULADO: o pedido já nasce como 'pago'.
 
@@ -109,6 +113,11 @@ def criar_pedido(
             if com_fuso(evento.data_hora) <= agora:
                 raise HTTPException(409, f"O evento '{evento.titulo}' já aconteceu")
 
+            if tipo.situacao_venda == "em_breve":
+                raise HTTPException(409, f"A venda de '{tipo.nome}' abre em {formatar_data_br(tipo.vendas_inicio)}")
+            if tipo.situacao_venda == "encerrada":
+                raise HTTPException(409, f"A venda de '{tipo.nome}' já foi encerrada")
+
             qtd = quantidades[tipo.id]
             if tipo.disponiveis < qtd:
                 if tipo.disponiveis == 0:
@@ -121,14 +130,32 @@ def criar_pedido(
 
         _conferir_limite_por_pessoa(db, usuario, tipos, quantidades, eventos)
 
-        pedido = Pedido(usuario_id=usuario.id, valor_total=total, status="pago")
+        cupom = None
+        if dados.cupom:
+            if len(eventos) > 1:
+                raise HTTPException(422, "O cupom só vale em compras de um único evento")
+            cupom = buscar_cupom(db, next(iter(eventos)), dados.cupom, travar=True)
+        precos = {t.id: preco_com_cupom(t.preco, cupom) for t in tipos}
+        com_desconto = sum((precos[t.id] * quantidades[t.id] for t in tipos), Decimal("0.00"))
+        if cupom:
+            if com_desconto == total:
+                raise HTTPException(409, "Este cupom não dá desconto nos ingressos escolhidos")
+            cupom.usos += 1
+
+        pedido = Pedido(
+            usuario_id=usuario.id,
+            valor_total=com_desconto,
+            desconto=total - com_desconto,
+            cupom_id=cupom.id if cupom else None,
+            status="pago",
+        )
         db.add(pedido)
         for tipo in tipos:
             qtd = quantidades[tipo.id]
             tipo.quantidade_vendida += qtd
             for _ in range(qtd):
                 pedido.ingressos.append(
-                    Ingresso(tipo_ingresso_id=tipo.id, preco_pago=tipo.preco, dono_id=usuario.id)
+                    Ingresso(tipo_ingresso_id=tipo.id, preco_pago=precos[tipo.id], dono_id=usuario.id)
                 )
 
         db.commit()
@@ -161,6 +188,7 @@ def _resumo_do_pedido(pedido: Pedido) -> dict:
     return {
         "numero": pedido.id,
         "total": formatar_brl(pedido.valor_total),
+        "desconto": f"{formatar_brl(pedido.desconto)} (cupom {pedido.cupom_codigo})" if pedido.cupom else None,
         "eventos": [
             {**ev, "itens": [(nome, qtd, formatar_brl(valor)) for nome, (qtd, valor) in ev["itens"].items()]}
             for ev in eventos.values()
@@ -172,6 +200,7 @@ def enviar_ingressos(email: str, nome: str, resumo: dict) -> None:
     """E-mail de confirmação da compra, com os códigos dos ingressos."""
     link = settings.frontend_url.rstrip("/") + "/meus-ingressos.html"
     linhas, blocos = [], []
+    desconto = resumo.get("desconto")
     for ev in resumo["eventos"]:
         itens = [f"{qtd}x {nome_tipo} ({valor})" for nome_tipo, qtd, valor in ev["itens"]]
         linhas += [
@@ -198,6 +227,7 @@ def enviar_ingressos(email: str, nome: str, resumo: dict) -> None:
             assunto=f"Seus ingressos (pedido nº {resumo['numero']})",
             texto=(
                 f"Olá, {nome}! Sua compra foi confirmada.\n\n" + "\n".join(linhas)
+                + (f"Desconto: {desconto}\n" if desconto else "")
                 + f"Total: {resumo['total']}\n\nO QR Code de cada ingresso está em: {link}\n"
                 "Apresente-o na entrada do evento."
             ),
@@ -205,6 +235,7 @@ def enviar_ingressos(email: str, nome: str, resumo: dict) -> None:
                 "Compra confirmada!",
                 [f"Olá, {html.escape(nome)}! Estes são os seus ingressos (pedido nº {resumo['numero']}):"],
                 "".join(blocos)
+                + (f'<p style="margin:0 0 4px;font-size:14px;color:#15803d">Desconto: {html.escape(desconto)}</p>' if desconto else "")
                 + f'<p style="margin:0 0 14px;font:700 16px Arial,sans-serif;color:#1a2040">Total: {resumo["total"]}</p>'
                 + correio.bloco_botao(html.escape(link), "Ver meus ingressos (QR Code)"),
                 ["Apresente o QR Code na entrada do evento. Ele também está salvo na sua conta."],
@@ -257,7 +288,7 @@ def listar_meus_pedidos(
 ):
     return db.scalars(
         select(Pedido)
-        .options(_CARREGAR_TUDO)
+        .options(*_CARREGAR_TUDO)
         .where(Pedido.usuario_id == usuario.id)
         .order_by(Pedido.id.desc())
     ).all()

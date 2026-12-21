@@ -37,6 +37,7 @@ from app.security import (
     verificar_senha,
 )
 from app.utils import com_fuso
+from app.vendas import cancelar_e_devolver_vagas
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
@@ -461,11 +462,13 @@ def excluir_minha_conta(
 
     agora = _agora()
     email_antigo, nome_antigo = usuario.email, usuario.nome
-    # Ingressos válidos de eventos que ainda não aconteceram: cancelados
-    futuros = select(Ingresso.id).join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id).join(
+    # Ingressos válidos de eventos que ainda não aconteceram: cancelados, e as vagas voltam
+    # para a venda. Trava a conta antes, na mesma ordem da compra.
+    db.execute(select(Usuario.id).where(Usuario.id == usuario.id).with_for_update())
+    futuros = select(Ingresso).join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id).join(
         Evento, TipoIngresso.evento_id == Evento.id
-    ).where(Ingresso.dono_id == usuario.id, Ingresso.status == "valido", Evento.data_hora > agora)
-    db.execute(update(Ingresso).where(Ingresso.id.in_(futuros)).values(status="cancelado"))
+    ).where(Ingresso.dono_id == usuario.id, Ingresso.status == "valido", Evento.data_hora > agora).order_by(Ingresso.id).with_for_update(of=Ingresso)
+    cancelar_e_devolver_vagas(db, list(db.scalars(futuros)))
 
     # Apaga os dados pessoais e trava a conta
     usuario.nome = "Conta excluída"
