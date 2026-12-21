@@ -172,3 +172,38 @@ def test_transferencias_simultaneas_do_mesmo_ingresso(client, novo_usuario, ingr
     assert codigos.count(200) == 1  # depois da primeira, o ingresso já não é da Ana
     with engine.connect() as c:
         assert c.execute(text("SELECT count(*) FROM transferencias")).scalar_one() == 1
+
+
+def test_historico_de_transferidos(client, novo_usuario, evento_publicado):
+    _, evento = evento_publicado()
+    tipo = evento["tipos_ingresso"][0]["id"]
+    ana, dados_ana = novo_usuario("cliente")
+    bia, dados_bia = novo_usuario("cliente")
+    caio, dados_caio = novo_usuario("cliente")
+    pedido = client.post("/pedidos", headers=ana, json={"itens": [{"tipo_ingresso_id": tipo, "quantidade": 2}]}).json()
+    alvo = pedido["ingressos"][0]["id"]
+
+    def passar(de, email):
+        assert client.post(f"/ingressos/{alvo}/transferir", headers=de, json={"email": email}).status_code == 200
+
+    def historico(quem):
+        r = client.get("/ingressos/transferidos", headers=quem)
+        assert r.status_code == 200
+        return [(t["ingresso_id"], t["para"]) for t in r.json()]
+
+    assert client.get("/ingressos/transferidos").status_code == 401
+    assert historico(ana) == []
+    passar(ana, dados_bia["email"])
+    r = client.get("/ingressos/transferidos", headers=ana)
+    assert historico(ana) == [(alvo, dados_bia["email"])] and historico(bia) == []
+    novo_qr = client.get("/ingressos/meus", headers=bia).json()[0]["codigo_qr"]
+    assert "codigo_qr" not in r.text and novo_qr not in r.text  # quem transferiu não vê o QR novo
+
+    passar(bia, dados_caio["email"])  # cada pessoa vê só para quem ELA passou
+    assert historico(ana) == [(alvo, dados_bia["email"])] and historico(bia) == [(alvo, dados_caio["email"])]
+    passar(caio, dados_ana["email"])  # voltou: sai do histórico da Ana
+    assert historico(ana) == []
+    passar(ana, dados_caio["email"])  # passou de novo: aparece uma vez só, com o último destino
+    assert historico(ana) == [(alvo, dados_caio["email"])]
+    client.request("DELETE", "/auth/eu", headers=caio, json={"senha": SENHA})
+    assert historico(ana) == [(alvo, None)]

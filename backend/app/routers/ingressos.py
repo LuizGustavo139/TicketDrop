@@ -13,7 +13,7 @@ from app.deps import exigir_organizador, get_usuario_atual
 from app.models import Ingresso, Pedido, TipoIngresso, Transferencia, Usuario
 from app.routers.pedidos import MAX_POR_PESSOA
 from app.routers.relatorios import calcular_placar
-from app.schemas import IngressoDetalhe, TransferirIngresso, ValidacaoResposta, ValidarIngresso
+from app.schemas import IngressoDetalhe, IngressoTransferido, TransferirIngresso, ValidacaoResposta, ValidarIngresso
 from app.utils import com_fuso, formatar_brl, formatar_data_br
 from app.vendas import cancelar_e_devolver_vagas
 
@@ -38,6 +38,44 @@ def listar_meus_ingressos(
         .options(*_CARREGAR_TUDO)
         .order_by(Ingresso.id.desc())
     ).all()
+
+
+@router.get(
+    "/transferidos",
+    response_model=list[IngressoTransferido],
+    summary="Listar ingressos que transferi",
+)
+def listar_transferidos(
+    usuario: Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """Ingressos que o usuário passou para outra pessoa, do mais recente ao mais antigo.
+
+    Cada ingresso aparece uma vez, com a última transferência feita pelo usuário.
+    Se ele voltou para a conta, não aparece aqui (está em `/ingressos/meus`).
+    """
+    ultimas = (
+        select(func.max(Transferencia.id)).where(Transferencia.de_usuario_id == usuario.id)
+        .group_by(Transferencia.ingresso_id)
+    )
+    linhas = db.execute(
+        select(Transferencia, Ingresso, Usuario)
+        .join(Ingresso, Transferencia.ingresso_id == Ingresso.id)
+        .join(Usuario, Transferencia.para_usuario_id == Usuario.id)
+        .where(Transferencia.id.in_(ultimas), Ingresso.dono_id != usuario.id)
+        .options(selectinload(Ingresso.tipo_ingresso).selectinload(TipoIngresso.evento))
+        .order_by(Transferencia.id.desc())
+    ).all()
+    return [
+        IngressoTransferido(
+            ingresso_id=ingresso.id,
+            tipo_ingresso=ingresso.tipo_ingresso,
+            preco_pago=ingresso.preco_pago,
+            para=None if destino.excluido_em else destino.email,
+            transferido_em=transferencia.criado_em,
+        )
+        for transferencia, ingresso, destino in linhas
+    ]
 
 
 @router.post(

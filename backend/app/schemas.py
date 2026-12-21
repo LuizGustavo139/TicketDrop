@@ -303,6 +303,15 @@ class IngressoDetalhe(BaseModel):
     tipo_ingresso: TipoIngressoMini
 
 
+class IngressoTransferido(BaseModel):
+    """Ingresso que saiu da conta. Sem o código QR: o novo é só de quem recebeu."""
+    ingresso_id: int
+    tipo_ingresso: TipoIngressoMini
+    preco_pago: Decimal
+    para: str | None = Field(description="E-mail de quem recebeu (nulo se a conta foi excluída)")
+    transferido_em: datetime
+
+
 class PedidoResposta(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
