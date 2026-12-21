@@ -17,7 +17,7 @@
     <h3>Quais dados guardamos</h3>
     <ul>
       <li><b>Sua conta:</b> nome, e-mail, perfil (cliente, organizador ou administrador) e a data em que você aceitou estes termos. A senha nunca é guardada: guardamos apenas uma versão embaralhada dela (hash), que não pode ser revertida.</li>
-      <li><b>Compras e ingressos:</b> eventos, tipos de ingresso, valores pagos, data da compra, o código de cada ingresso, se e quando ele foi usado na entrada e transferências entre contas.</li>
+      <li><b>Compras e ingressos:</b> eventos, tipos de ingresso, valores pagos, data da compra, o nome dos convidados informados na compra, o código de cada ingresso, se e quando ele foi usado na entrada e transferências entre contas.</li>
       <li><b>Para organizadores:</b> os eventos criados, com descrição, local, data, categoria e imagem de capa.</li>
       <li><b>Segurança:</b> tentativas de login com senha errada (e-mail e endereço IP), usadas para bloquear ataques e apagadas em até 1 dia; códigos de confirmação de e-mail e links de troca de senha, guardados de forma embaralhada e que expiram em minutos.</li>
       <li><b>No seu aparelho:</b> o navegador guarda o seu login e, depois de abrir "Meus ingressos", uma cópia dos seus ingressos para funcionar sem internet. Tudo isso é apagado ao clicar em "Sair".</li>
@@ -34,7 +34,7 @@
 
     <h3>Quem pode ver os seus dados</h3>
     <ul>
-      <li><b>O organizador do evento</b> vê o nome, o e-mail, o tipo de ingresso, o valor pago e a situação (se já entrou) de quem tem ingresso para o evento dele, para poder organizar a entrada e entrar em contato se for preciso.</li>
+      <li><b>O organizador do evento</b> vê o nome, o e-mail, o nome dos convidados, o tipo de ingresso, o valor pago e a situação (se já entrou) de quem tem ingresso para o evento dele, para poder organizar a entrada e entrar em contato se for preciso.</li>
       <li><b>Administradores</b> do sistema veem as contas e os eventos, para aprovar organizadores e moderar o conteúdo.</li>
       <li><b>Serviços que usamos para funcionar:</b> Render (hospedagem do site e da API) e Neon (banco de dados), ambos nos Estados Unidos, e Brevo (envio dos e-mails). O seu navegador também carrega fontes do Google Fonts e bibliotecas de CDNs públicas (cdnjs e jsDelivr).</li>
     </ul>
@@ -59,7 +59,7 @@
     <ol>
       <li><b>Sua conta é pessoal.</b> Mantenha a senha em segredo. Você é responsável pelo que for feito com a sua conta.</li>
       <li><b>O QR Code é a sua entrada.</b> Quem apresentar o código primeiro entra; depois disso ele não vale mais. Não compartilhe fotos do QR Code. Para passar um ingresso para outra pessoa, use a opção <b>Transferir</b>, que gera um código novo.</li>
-      <li><b>Limite de compra:</b> cada pessoa pode ter até 10 ingressos por evento, somando todas as compras.</li>
+      <li><b>Limite de compra:</b> o organizador escolhe quantos ingressos cada pessoa pode ter no evento (até 10), somando todas as compras. A partir do 2º ingresso, é preciso informar o nome de cada convidado.</li>
       <li><b>Desistência:</b> quem comprou pode cancelar um ingresso em <b>Meus ingressos</b> até 24 horas antes do evento. O cancelamento é definitivo e a vaga volta para a venda. Ingressos recebidos por transferência não podem ser cancelados por quem recebeu.</li>
       <li><b>Cancelamentos:</b> se o organizador ou a administração cancelar um evento, os ingressos válidos são cancelados e quem os tem é avisado por e-mail. Neste projeto o pagamento é simulado, então não há cobranças nem reembolsos reais.</li>
       <li><b>Organizadores</b> são responsáveis pelas informações dos seus eventos (data, local, descrição, imagem e preços) e por realizá-los como anunciado.</li>

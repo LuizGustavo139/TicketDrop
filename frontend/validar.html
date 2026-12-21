@@ -66,7 +66,9 @@ async function validar(texto) {
   if (!UUID.test(codigo)) { mostrar(false, "QR Code inválido", ["Esse não é um ingresso deste sistema."]); return; }
   try {
     const r = await api("/ingressos/validar", { metodo: "POST", corpo: { codigo_qr: codigo, evento_id: eventoId() } });
-    mostrar(true, r.mensagem, [r.dono, r.ingresso.tipo_ingresso.nome]);
+    mostrar(true, r.mensagem, r.convidado
+      ? ["Convidado(a): " + r.convidado, "Comprado por " + r.dono, r.ingresso.tipo_ingresso.nome]
+      : [r.dono, r.ingresso.tipo_ingresso.nome]);
     desenharPlacar(r.placar);
   } catch (e) {
     mostrar(false, "Entrada negada", [e.message]);

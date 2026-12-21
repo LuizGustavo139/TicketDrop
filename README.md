@@ -23,7 +23,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - "Esqueci minha senha" com link de uso único, enviado por e-mail
 - Busca por nome ou cidade, filtros por **categoria** (shows, teatro, cursos...) e **período** (hoje, fim de semana, próximos 7 dias, este mês) e botão "Carregar mais" (20 por vez). Os filtros ficam no endereço da página, então dá para compartilhar uma busca
 - **Instalar como aplicativo** no celular ou computador (Chrome, Edge e Android mostram um convite; no iPhone, pelo menu Compartilhar → Adicionar à Tela de Início)
-- Compra de ingressos (até 10 por pessoa em cada evento, somando todas as compras)
+- Compra de ingressos, respeitando o limite por pessoa do evento. A partir do 2º ingresso da compra, informa-se o **nome de cada convidado**, que aparece no ingresso
 - **Cupom de desconto** na compra, com o total atualizado antes de confirmar
 - **Cancelar um ingresso** que comprou, até 24 horas antes do evento (a vaga volta para a venda)
 - Aviso por e-mail se o evento for cancelado
@@ -36,7 +36,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 
 **Organizador**
 - Cadastro sujeito a **aprovação de um administrador** (até lá, a conta funciona como cliente)
-- Criação de eventos (nascem como `rascunho`)
+- Criação de eventos (nascem como `rascunho`), escolhendo **quantos ingressos cada pessoa pode ter** (de 1 a 10)
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade, direto no painel (a quantidade não pode ficar abaixo do já vendido)
 - **Período de venda** por ingresso (opcional): o lote abre e fecha sozinho nas datas marcadas, então dá para programar 1º e 2º lote
 - **Cupons de desconto** por evento, em porcentagem ou em reais, com limite de usos e validade opcionais; dá para desativar e reativar
@@ -75,7 +75,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Eventos com ingressos vendidos (mesmo que cancelados depois) não podem ser apagados, apenas cancelados.
 - **Cancelar é definitivo**: os ingressos ainda não usados são cancelados e cada comprador recebe um e-mail. O evento não pode voltar a ser publicado.
 - Um evento publicado vira **encerrado** automaticamente 12 horas depois do horário de início (e também não muda mais de situação).
-- Cada pessoa pode ter no máximo **10 ingressos por evento**, somando todas as compras (cancelados não contam). Compras simultâneas da mesma pessoa são processadas uma de cada vez para o limite não ser driblado.
+- Cada pessoa pode ter no máximo o **limite por pessoa do evento** (de 1 a 10, escolhido pelo organizador; o padrão é 10), somando todas as compras (cancelados não contam). Vale também para quem recebe uma transferência.
+- **Convidados:** em cada compra, só um ingresso pode ficar sem nome, o de quem compra. Os outros levam o nome do convidado, mostrado no ingresso, na lista de compradores e na validação da entrada. Ao transferir, o nome é apagado, porque o ingresso passa a ser de quem recebeu. Compras simultâneas da mesma pessoa são processadas uma de cada vez para o limite não ser driblado.
 - **Cupom:** cada conta usa **um cupom por evento**, e o desconto vale em **um ingresso** (o mais caro da compra). Ele entra no preço desse ingresso, então a receita do relatório já considera o que foi pago. Compras simultâneas não passam do limite de usos.
 - **Cancelamento pelo cliente:** só quem comprou pode cancelar (quem recebeu por transferência, não). Se todos os ingressos da compra forem cancelados, o uso do cupom também volta e a conta pode usar um cupom de novo.
 - Rascunhos só são visíveis para o organizador dono.
@@ -159,11 +160,11 @@ TicketDrop/
 | Tabela | Conteúdo |
 |---|---|
 | `usuarios` | nome, e-mail, hash da senha, tipo (`cliente`, `organizador` ou `admin`), `organizador_status`, `senha_alterada_em`, `ativo`, `termos_aceitos_em`, `excluido_em` |
-| `eventos` | título, descrição, local, data, status, organizador |
+| `eventos` | título, descrição, local, data, status, organizador, categoria, `limite_por_pessoa` |
 | `tipos_ingresso` | nome, preço, quantidade total e vendida, período de venda (`vendas_inicio`, `vendas_fim`) |
 | `cupons` | evento, código, tipo (`percentual` ou `valor`), valor, limite e quantidade de usos, validade, ativo |
 | `pedidos` | usuário, valor total (já com desconto), desconto, cupom usado, status |
-| `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra), `dono_id` (quem tem o ingresso agora) |
+| `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra), `dono_id` (quem tem o ingresso agora), `nome_convidado` |
 | `transferencias` | histórico de transferências de ingresso (de quem, para quem, quando) |
 | `capas_evento` | imagem de capa de cada evento (formato e conteúdo) |
 | `falhas_login` | tentativas de login erradas (e-mail, IP, horário) |
@@ -289,7 +290,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 193 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 204 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 

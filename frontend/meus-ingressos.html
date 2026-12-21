@@ -62,6 +62,7 @@ function bilhete(i) {
   return '<article class="bilhete' + (apagado ? " usado" : "") + '"><div class="corpo"><span class="badge ' + rotulo[0] + '">' + rotulo[1] + "</span>" +
     "<h3>" + esc(t.nome) + "</h3>" +
     '<p class="meta">' + brl(i.preco_pago ?? t.preco) + "</p>" +
+    (i.nome_convidado ? '<p class="meta para-quem">Para: <b>' + esc(i.nome_convidado) + "</b></p>" : "") +
     (usado && i.usado_em ? '<p class="meta">Utilizado em ' + dataBR(i.usado_em) + "</p>" : "") +
     (!semInternet && transferivel(i) ? '<button class="btn-texto bilhete-transferir" type="button" data-transferir="' + i.id + '">' +
       '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Transferir</button>' : "") +

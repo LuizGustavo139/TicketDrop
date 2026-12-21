@@ -16,6 +16,8 @@ const ic = {
 };
 let evento = null, nomesCategoria = {};
 let cupom = null; // cupom conferido: {codigo, tipo, valor}
+const nomesDigitados = {}; // nomes dos convidados já digitados, por ingresso ("tipo:n")
+const limite = () => (evento && evento.limite_por_pessoa) || 10;
 
 const vendaDe = (t) => t.situacao_venda || "aberta";
 // Preço de um ingresso com o cupom, com o mesmo arredondamento da API (centavos)
@@ -38,7 +40,7 @@ function situacao(e) {
 
 function linhaTipo(t, aVenda) {
   const venda = vendaDe(t);
-  const max = aVenda && venda === "aberta" ? Math.min(10, t.disponiveis) : 0;
+  const max = aVenda && venda === "aberta" ? Math.min(10, limite(), t.disponiveis) : 0;
   const opcoes = Array.from({ length: max + 1 }, (_, n) => '<option value="' + n + '">' + n + "</option>").join("");
   const estoque = aVenda && venda === "em_breve" ? "Vendas abrem " + dataCurtaBR(t.vendas_inicio)
     : t.disponiveis <= 0 ? "Esgotado" : aVenda && venda === "encerrada" ? "Vendas encerradas" : t.disponiveis <= 10 ? "Últimos " + t.disponiveis + "!" : t.disponiveis + " disponíveis";
@@ -85,8 +87,10 @@ function desenhar(aviso = "") {
           '<div id="aviso" role="status">' + aviso + "</div>" +
           (e.tipos_ingresso.length ? e.tipos_ingresso.map((t) => linhaTipo(t, aVenda)).join("") : '<p class="vazio">Os ingressos ainda não foram liberados.</p>') +
           (comCampoCupom ? '<div id="cupom" class="evp-cupom"></div>' : "") +
+          (compravel && Auth.token ? '<div id="convidados" class="evp-convidados"></div>' : "") +
           (compravel ? '<div class="evp-total"><span>Total</span><span id="total">' + brl(0) + "</span></div>" +
-            '<p class="limite-pessoa">Até 10 ingressos por pessoa neste evento, somando todas as suas compras.</p>' : "") +
+            '<p class="limite-pessoa">Até ' + limite() + " ingresso" + (limite() > 1 ? "s" : "") + " por pessoa neste evento, somando todas as suas compras." +
+            (limite() > 1 ? " A partir do 2º, informe o nome de cada convidado." : "") + "</p>" : "") +
           botao +
         "</aside>" +
       "</div>" +
@@ -139,6 +143,47 @@ $("evento").onsubmit = async (ev) => {
   atualizarTotal();
 };
 
+// ---------- Nome dos convidados ----------
+// O 1º ingresso da compra é de quem compra; cada um dos outros pede o nome de quem vai usar.
+function ingressosEscolhidos() {
+  const lista = [];
+  for (const i of itensEscolhidos()) {
+    const nome = (evento.tipos_ingresso.find((t) => t.id === i.tipo_ingresso_id) || {}).nome || "";
+    for (let n = 0; n < i.quantidade; n++) lista.push({ chave: i.tipo_ingresso_id + ":" + n, tipo: i.tipo_ingresso_id, nome });
+  }
+  return lista;
+}
+function desenharConvidados() {
+  const el = $("convidados");
+  if (!el) return;
+  el.querySelectorAll("input[data-chave]").forEach((c) => { nomesDigitados[c.dataset.chave] = c.value; });
+  const lista = ingressosEscolhidos();
+  if (lista.length < 2) { el.innerHTML = ""; return; }
+  el.innerHTML = "<h3>Para quem são os ingressos?</h3>" +
+    '<p class="conv-seu">1º ingresso (' + esc(lista[0].nome) + "): <b>você</b></p>" +
+    lista.slice(1).map((x, k) =>
+      '<div class="campo"><label for="cv-' + k + '">' + (k + 2) + "º ingresso (" + esc(x.nome) + ") · nome do convidado</label>" +
+      '<input id="cv-' + k + '" data-chave="' + x.chave + '" maxlength="100" autocomplete="off" placeholder="Nome e sobrenome" value="' + esc(nomesDigitados[x.chave] || "") + '"></div>'
+    ).join("");
+}
+// Monta os itens do pedido, com os nomes. Devolve null (e marca o campo) se faltar algum nome.
+function itensDoPedido() {
+  const lista = ingressosEscolhidos(), porTipo = {};
+  for (const [k, x] of lista.entries()) {
+    porTipo[x.tipo] = porTipo[x.tipo] || { tipo_ingresso_id: x.tipo, quantidade: 0, convidados: [] };
+    porTipo[x.tipo].quantidade++;
+    if (k === 0) continue; // o seu
+    const campo = document.querySelector('#convidados input[data-chave="' + x.chave + '"]');
+    const nome = campo ? campo.value.trim() : "";
+    if (nome.length < 2) {
+      if (campo) { campo.focus(); campo.classList.add("faltando"); }
+      return null;
+    }
+    porTipo[x.tipo].convidados.push(nome);
+  }
+  return Object.values(porTipo);
+}
+
 // Atualiza o total e o botão quando a quantidade ou o cupom muda
 function atualizarTotal() {
   const itens = itensEscolhidos();
@@ -147,22 +192,31 @@ function atualizarTotal() {
   const total = cheio - (maisCaro - comCupom(maisCaro)); // o cupom vale em um ingresso só
   const qtd = itens.reduce((soma, i) => soma + i.quantidade, 0);
   if ($("total")) $("total").innerHTML = (total < cheio ? "<s>" + brl(cheio) + "</s> " : "") + brl(total);
-  const b = $("comprar");
-  if (b) { b.disabled = !qtd; b.textContent = qtd ? "Comprar " + qtd + " ingresso" + (qtd > 1 ? "s" : "") + " · " + brl(total) : "Escolha os ingressos"; }
+  const b = $("comprar"), passou = qtd > limite();
+  if (b) {
+    b.disabled = !qtd || passou;
+    b.textContent = passou ? "Máximo de " + limite() + " por pessoa"
+      : qtd ? "Comprar " + qtd + " ingresso" + (qtd > 1 ? "s" : "") + " · " + brl(total) : "Escolha os ingressos";
+  }
+  desenharConvidados();
 }
-$("evento").onchange = atualizarTotal;
+// Digitar um nome não redesenha nada (senão o campo perderia o foco)
+$("evento").onchange = (ev) => { if (!ev.target.closest("#convidados")) atualizarTotal(); };
+$("evento").oninput = (ev) => { if (ev.target.matches("#convidados input")) ev.target.classList.remove("faltando"); };
 
 $("evento").onclick = async (ev) => {
   if (ev.target.id === "cupom-tirar") { cupom = null; desenharCupom(); atualizarTotal(); return; }
   if (ev.target.id !== "comprar") return;
   const botao = ev.target;
-  const itens = itensEscolhidos().map((i) => ({ tipo_ingresso_id: i.tipo_ingresso_id, quantidade: i.quantidade }));
+  const itens = itensDoPedido();
+  if (!itens) { $("aviso").innerHTML = '<div class="msg">Informe o nome de cada convidado (nome e sobrenome).</div>'; return; }
   if (!itens.length) return;
   botao.disabled = true; botao.classList.add("carregando");
   let aviso;
   try {
     const p = await api("/pedidos", { metodo: "POST", corpo: { itens, cupom: cupom ? cupom.codigo : null } });
     cupom = null;
+    Object.keys(nomesDigitados).forEach((k) => delete nomesDigitados[k]);
     aviso = '<div class="msg ok">Compra realizada! ' + p.ingressos.length + " ingresso(s), total " + brl(p.valor_total) +
       (Number(p.desconto) > 0 ? " (você economizou " + brl(p.desconto) + ")" : "") +
       '. Enviamos os ingressos para o seu e-mail. <a href="meus-ingressos.html">Ver meus ingressos</a></div>';

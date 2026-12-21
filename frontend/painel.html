@@ -18,6 +18,7 @@
       <div class="campo"><label for="l">Local</label><input id="l" minlength="2" maxlength="200" required placeholder="Ex.: Arena Central, São Paulo"></div>
       <div class="campo"><label for="cat">Categoria</label><select id="cat" class="sel-categoria"><option value="">Escolha a categoria</option></select></div>
       <div class="campo"><label for="h">Data e hora</label><input id="h" type="datetime-local" required></div>
+      <div class="campo"><label for="lim">Ingressos por pessoa</label><select id="lim"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10" selected>10</option></select><small class="dica">Somando todas as compras de cada conta. A partir do 2º ingresso, quem compra informa o nome de cada convidado.</small></div>
       <div class="campo"><span class="rotulo">Capa <span class="opcional">(opcional)</span></span>
         <label class="capa-area" id="nv-capa-area" for="nv-capa">
           <input type="file" id="nv-capa" accept="image/jpeg,image/png,image/webp" class="capa-input">
@@ -44,6 +45,7 @@
     <div class="campo"><label for="ed-l">Local</label><input id="ed-l" minlength="2" maxlength="200" required></div>
     <div class="campo"><label for="ed-cat">Categoria</label><select id="ed-cat" class="sel-categoria"><option value="">Sem categoria</option></select></div>
     <div class="campo"><label for="ed-h">Data e hora</label><input id="ed-h" type="datetime-local" required></div>
+    <div class="campo"><label for="ed-lim">Ingressos por pessoa</label><select id="ed-lim"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10" selected>10</option></select><small class="dica">Somando todas as compras de cada conta. A partir do 2º ingresso, quem compra informa o nome de cada convidado.</small></div>
     <div class="campo"><span class="rotulo">Capa</span>
       <label class="capa-area" id="ed-capa-area" for="ed-capa">
         <input type="file" id="ed-capa" accept="image/jpeg,image/png,image/webp" class="capa-input">
@@ -205,7 +207,7 @@ function card(e) {
         (e.categoria && nomesCategoria[e.categoria] ? '<span class="tag-categoria">' + esc(nomesCategoria[e.categoria]) + "</span>" : "") +
         (finalizado ? "" : '<button class="btn-texto ev-editar" type="button" data-acao="editar-evento">' + ic.editar + "Editar</button>") +
       "</div></header>" + dica +
-    '<section class="ev-ingressos"><div class="ev-sec"><h4>Ingressos</h4>' + (tipos.length ? "<span>" + vendidos + " de " + total + " vendidos</span>" : "") + "</div>" +
+    '<section class="ev-ingressos"><div class="ev-sec"><h4>Ingressos</h4>' + (tipos.length ? "<span>" + vendidos + " de " + total + " vendidos · até " + (e.limite_por_pessoa || 10) + " por pessoa</span>" : "") + "</div>" +
       '<ul class="tipos-lista">' + (tipos.map((t) => linhaTipo(t, !finalizado)).join("") || '<li class="tipos-vazio">Nenhum tipo de ingresso ainda.</li>') + "</ul>" +
       (finalizado ? "" : abertos.has(String(e.id)) ? formTipo(e) : '<button class="add-tipo" type="button" data-acao="abrir-tipo">' + ic.mais + "Adicionar tipo de ingresso</button>") +
     "</section>" + (finalizado ? "" : secaoCupons(e.id)) +
@@ -300,7 +302,7 @@ $("novo").onsubmit = async (ev) => {
   botao.disabled = true; botao.classList.add("carregando");
   await capaNovo.pronto; // espera a imagem escolhida terminar de ser preparada
   await rodar(async () => {
-    const evento = await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value, categoria: $("cat").value || null } });
+    const evento = await api("/eventos", { metodo: "POST", corpo: { titulo: $("t").value, descricao: $("d").value || null, local: $("l").value, data_hora: $("h").value, categoria: $("cat").value || null, limite_por_pessoa: Number($("lim").value) } });
     $("novo").reset();
     try {
       await salvarCapa(evento.id, capaNovo);
@@ -425,6 +427,7 @@ function abrirEdicao(id) {
   $("ed-d").value = e.descricao || "";
   $("ed-l").value = e.local;
   $("ed-cat").value = e.categoria || "";
+  $("ed-lim").value = String(e.limite_por_pessoa || 10);
   $("ed-h").value = paraCampoData(e.data_hora);
   capaEdicao.iniciar(capaUrl(e));
   $("ed-msg").innerHTML = "";
@@ -444,6 +447,7 @@ $("f-editar").onsubmit = async (ev) => {
   if (desc !== (e.descricao || "")) mudou.descricao = desc || null;
   if (local !== e.local) mudou.local = local;
   if (($("ed-cat").value || null) !== (e.categoria || null)) mudou.categoria = $("ed-cat").value || null;
+  if (Number($("ed-lim").value) !== (e.limite_por_pessoa || 10)) mudou.limite_por_pessoa = Number($("ed-lim").value);
   if (data !== paraCampoData(e.data_hora)) mudou.data_hora = data; // só valida "data no futuro" se mudar
   if (!Object.keys(mudou).length && !capaEdicao.mudou()) { $("dlg-editar").close(); return; }
 
