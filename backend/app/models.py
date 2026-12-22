@@ -59,6 +59,8 @@ class Evento(Base):
     data_hora: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), server_default="rascunho")
     categoria: Mapped[str | None] = mapped_column(String(20))  # veja app/categorias.py
+    # Quando os seguidores do organizador foram avisados da publicação (nulo = ainda não)
+    seguidores_avisados_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Quantos ingressos cada conta pode ter neste evento, somando todas as compras (1 a 10)
     limite_por_pessoa: Mapped[int] = mapped_column(server_default="10", default=10)
     criado_em: Mapped[datetime] = mapped_column(
@@ -257,6 +259,16 @@ class FotoUsuario(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
     tipo: Mapped[str] = mapped_column(String(20))
     conteudo: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Seguidor(Base):
+    """Quem segue um organizador (recebe e-mail quando ele publica um evento)."""
+    __tablename__ = "seguidores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organizador_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Avaliacao(Base):

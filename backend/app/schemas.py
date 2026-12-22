@@ -453,6 +453,11 @@ class SituacaoListaEspera(BaseModel):
     na_lista: bool = Field(description="Se a pessoa está esperando uma vaga neste evento")
 
 
+class SituacaoSeguir(BaseModel):
+    seguindo: bool
+    seguidores: int
+
+
 class OrganizadorPublico(BaseModel):
     id: int
     nome: str
@@ -464,6 +469,8 @@ class OrganizadorPublico(BaseModel):
     eventos_realizados: int = Field(description="Eventos que já aconteceram")
     nota_media: float | None = Field(default=None, description="Média das avaliações de todos os eventos (1 a 5)")
     total_avaliacoes: int = 0
+    seguidores: int = 0
+    seguindo: bool = Field(default=False, description="Se quem está logado segue este organizador")
 
 
 class AvaliacaoEnviar(BaseModel):

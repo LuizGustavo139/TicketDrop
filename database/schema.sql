@@ -57,6 +57,8 @@ CREATE TABLE eventos (
   criado_em       TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- Quando a capa foi trocada pela última vez (nulo = sem capa)
   capa_atualizada_em TIMESTAMPTZ,
+  -- Quando os seguidores do organizador foram avisados da publicação (nulo = ainda não)
+  seguidores_avisados_em TIMESTAMPTZ,
   -- Categoria (veja backend/app/categorias.py); nulo = sem categoria
   -- Quantos ingressos cada conta pode ter no evento, somando todas as compras
   limite_por_pessoa INT NOT NULL DEFAULT 10
@@ -89,6 +91,20 @@ CREATE TABLE tipos_ingresso (
 );
 
 CREATE INDEX idx_tipos_evento ON tipos_ingresso (evento_id);
+
+-- -----------------------------------------------------
+-- Quem segue cada organizador
+-- -----------------------------------------------------
+CREATE TABLE seguidores (
+  id              INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  organizador_id  INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  usuario_id      INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  criado_em       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT seguidores_organizador_usuario_key UNIQUE (organizador_id, usuario_id),
+  CONSTRAINT seguidores_nao_segue_a_si_check CHECK (organizador_id <> usuario_id)
+);
+
+CREATE INDEX idx_seguidores_usuario ON seguidores (usuario_id);
 
 -- -----------------------------------------------------
 -- Avaliações dos eventos (só de quem entrou)

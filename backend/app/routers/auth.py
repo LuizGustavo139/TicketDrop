@@ -13,7 +13,7 @@ from app.config import settings
 from app.database import get_db
 from app.deps import get_usuario_atual
 from app.imagens import FORMATOS, exigir_imagem, ler_imagem
-from app.models import Avaliacao, Evento, FalhaLogin, FotoUsuario, Ingresso, ListaEspera, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
+from app.models import Avaliacao, Evento, FalhaLogin, Seguidor, FotoUsuario, Ingresso, ListaEspera, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
 from app.schemas import (
     AtualizarConta,
     CodigoEnviado,
@@ -560,6 +560,7 @@ def excluir_minha_conta(
     avisos = quem_avisar_de_vaga(db, [i.tipo_ingresso.evento_id for i in cancelados])
     db.execute(delete(ListaEspera).where(ListaEspera.usuario_id == usuario.id))
     db.execute(delete(Avaliacao).where(Avaliacao.usuario_id == usuario.id))  # comentários também são dados pessoais
+    db.execute(delete(Seguidor).where((Seguidor.usuario_id == usuario.id) | (Seguidor.organizador_id == usuario.id)))
 
     # Apaga os dados pessoais e trava a conta
     db.execute(delete(FotoUsuario).where(FotoUsuario.usuario_id == usuario.id))

@@ -315,12 +315,16 @@ def atualizar_evento(
     for campo, valor in campos.items():
         setattr(evento, campo, valor)
     compradores = _cancelar_ingressos(db, evento) if cancelando else []
+    from app.routers import organizadores  # aqui dentro: evita importação circular
+    avisos_novo = organizadores.quem_avisar_de_evento_novo(db, evento)
     db.commit()
 
     # Avisos por e-mail depois de responder (não atrasa o organizador)
     quando = formatar_data_br(evento.data_hora)
     for email, nome, quantidade, total in compradores:
         background.add_task(avisar_cancelamento, email, nome, evento.titulo, quando, quantidade, formatar_brl(total))
+    for aviso in avisos_novo:
+        background.add_task(organizadores.avisar_evento_novo, *aviso)
     return _carregar_evento(db, evento_id)
 
 
