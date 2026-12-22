@@ -14,6 +14,11 @@ from app.database import Base
 from app.utils import PRAZO_CANCELAMENTO, com_fuso
 
 
+def endereco_foto(chave: uuid.UUID | None) -> str | None:
+    """Endereço da foto de perfil na API."""
+    return f"/auth/fotos/{chave}" if chave else None
+
+
 class Usuario(Base):
     __tablename__ = "usuarios"
 
@@ -35,6 +40,12 @@ class Usuario(Base):
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Parte aleatória do endereço da foto de perfil; muda a cada troca (nulo = sem foto)
+    foto_chave: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True)
+
+    @property
+    def foto_url(self) -> str | None:
+        return endereco_foto(self.foto_chave)
 
 
 class Evento(Base):
@@ -237,6 +248,15 @@ class ListaEspera(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     avisado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FotoUsuario(Base):
+    """Foto de perfil (os bytes ficam aqui, fora da tabela usuarios)."""
+    __tablename__ = "fotos_usuario"
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    conteudo: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Avaliacao(Base):

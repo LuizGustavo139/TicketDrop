@@ -60,7 +60,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 **Privacidade (LGPD)**
 - Página "Privacidade e termos de uso", com link no rodapé de todas as páginas
 - O cadastro exige aceitar os termos, e a data do aceite fica registrada
-- **Excluir minha conta** em "Minha conta": nome e e-mail são apagados, ingressos de eventos futuros são cancelados e os registros de venda continuam, sem os dados pessoais
+- **Foto de perfil** em "Minha conta": recortada e reduzida no navegador, com prévia para confirmar antes do envio. Aparece junto do nome da pessoa: na página do evento e na página pública (organizador), na lista de compradores, na validação da entrada e na administração. Ingresso de convidado não mostra a foto de quem comprou
+- **Excluir minha conta** em "Minha conta": nome, e-mail e foto são apagados, ingressos de eventos futuros são cancelados e os registros de venda continuam, sem os dados pessoais
 - O contato para assuntos de privacidade fica na constante `CONTATO` no fim de `frontend/privacidade.html`
 
 **Segurança**
@@ -173,6 +174,7 @@ TicketDrop/
 | `pedidos` | usuário, valor total (já com desconto), desconto, cupom usado, status |
 | `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra), `dono_id` (quem tem o ingresso agora), `nome_convidado` |
 | `transferencias` | histórico de transferências de ingresso (de quem, para quem, quando) |
+| `fotos_usuario` | foto de perfil de cada conta (formato e conteúdo) |
 | `capas_evento` | imagem de capa de cada evento (formato e conteúdo) |
 | `lista_espera` | quem espera vaga em cada evento esgotado e quando foi avisado |
 | `avaliacoes` | nota (1 a 5) e comentário de cada conta em cada evento |
@@ -356,6 +358,8 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://t
 | POST | `/auth/cadastro` | público | Cria a conta com o código recebido (organizador já pode criar eventos) |
 | POST | `/auth/login` | público | Devolve o token JWT (bloqueia após várias senhas erradas) |
 | GET | `/auth/eu` | logado | Dados do usuário |
+| PUT / DELETE | `/auth/eu/foto` | logado | Envia/troca ou remove a foto de perfil (JPEG, PNG ou WebP, até 1 MB) |
+| GET | `/auth/fotos/{chave}` | público (chave aleatória) | Imagem da foto de perfil |
 | POST | `/auth/esqueci-senha` | público | Gera o link de redefinição de senha |
 | POST | `/auth/redefinir-senha` | público | Troca a senha usando o token do link |
 | GET | `/eventos` | público | Lista eventos publicados (`busca` no nome ou local, `categoria`, período `de`/`ate` e paginação) |

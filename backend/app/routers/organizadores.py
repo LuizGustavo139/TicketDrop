@@ -39,6 +39,12 @@ def ver_organizador(organizador_id: int, db: Session = Depends(get_db)):
     )
     media, total = media_e_total(db, Avaliacao.evento_id.in_(select(Evento.id).where(Evento.organizador_id == org.id)))
     return OrganizadorPublico(
-        id=org.id, nome=org.nome, organizador_desde=org.criado_em, eventos=proximos, eventos_realizados=realizados,
-        nota_media=media, total_avaliacoes=total,
+        id=org.id,
+        nome=org.nome,
+        foto_url=org.foto_url,
+        organizador_desde=org.criado_em,
+        eventos=proximos,
+        eventos_realizados=realizados,
+        nota_media=media,
+        total_avaliacoes=total,
     )

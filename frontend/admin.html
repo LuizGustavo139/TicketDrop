@@ -79,7 +79,7 @@ function linhaConta(c) {
   const acao = !podeMexer ? (proprio ? "<small>você</small>" : "")
     : c.ativo ? '<button class="btn-texto risco" data-conta="' + c.id + '" data-acao="desativar">Desativar</button>'
     : '<button class="btn-texto" data-conta="' + c.id + '" data-acao="reativar">Reativar</button>';
-  return "<tr><td><b>" + esc(c.nome) + "</b><small>" + esc(c.email) + "</small></td><td>" + PERFIL[c.tipo] + pendente + "</td><td>" + dataCurta(c.criado_em) + "</td><td>" + situacao + '</td><td class="acoes-celula">' + acao + "</td></tr>";
+  return '<tr><td><div class="pessoa">' + avatarHtml(c) + "<div><b>" + esc(c.nome) + "</b><small>" + esc(c.email) + "</small></div></div></td><td>" + PERFIL[c.tipo] + pendente + "</td><td>" + dataCurta(c.criado_em) + "</td><td>" + situacao + '</td><td class="acoes-celula">' + acao + "</td></tr>";
 }
 carregadores.contas = async () => {
   const p = new URLSearchParams({ limite: 200 });

@@ -1,8 +1,9 @@
 import html
 import math
+import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,7 +12,8 @@ from app import email as correio
 from app.config import settings
 from app.database import get_db
 from app.deps import get_usuario_atual
-from app.models import Avaliacao, Evento, FalhaLogin, Ingresso, ListaEspera, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
+from app.imagens import FORMATOS, exigir_imagem, ler_imagem
+from app.models import Avaliacao, Evento, FalhaLogin, FotoUsuario, Ingresso, ListaEspera, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
 from app.schemas import (
     AtualizarConta,
     CodigoEnviado,
@@ -336,6 +338,91 @@ def atualizar_meus_dados(
     return usuario
 
 
+# ----------------------------------------------------------- foto de perfil
+TAMANHO_MAX_FOTO = 1024 * 1024  # 1 MB (o site já recorta e reduz a foto antes de enviar)
+
+
+async def _ler_foto(request: Request, usuario: Usuario = Depends(get_usuario_atual)) -> bytes:
+    # Depende do usuário para só ler o arquivo de quem está logado
+    return await ler_imagem(request, TAMANHO_MAX_FOTO)
+
+
+@router.put(
+    "/eu/foto",
+    response_model=UsuarioResposta,
+    summary="Enviar ou trocar minha foto de perfil",
+    description=(
+        "Envie a imagem direto no corpo da requisição, com `Content-Type` image/jpeg, "
+        f"image/png ou image/webp (até {TAMANHO_MAX_FOTO // (1024 * 1024)} MB)."
+    ),
+    openapi_extra={"requestBody": {"required": True, "content": {
+        t: {"schema": {"type": "string", "format": "binary"}} for t in FORMATOS
+    }}},
+    responses={
+        401: {"description": "Token inválido ou expirado"},
+        413: {"description": "Imagem grande demais"},
+        415: {"description": "Formato não aceito"},
+    },
+)
+def enviar_foto(
+    dados: bytes = Depends(_ler_foto),
+    usuario: Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+):
+    tipo = exigir_imagem(dados)
+    # Trava a conta: dois envios ao mesmo tempo são gravados um de cada vez
+    db.execute(select(Usuario.id).where(Usuario.id == usuario.id).with_for_update())
+    foto = db.get(FotoUsuario, usuario.id)
+    if foto is None:
+        db.add(FotoUsuario(usuario_id=usuario.id, tipo=tipo, conteudo=dados))
+    else:
+        foto.tipo, foto.conteudo = tipo, dados
+    usuario.foto_chave = uuid.uuid4()
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+@router.delete(
+    "/eu/foto",
+    response_model=UsuarioResposta,
+    summary="Remover minha foto de perfil",
+    responses={401: {"description": "Token inválido ou expirado"}},
+)
+def remover_foto(usuario: Usuario = Depends(get_usuario_atual), db: Session = Depends(get_db)):
+    db.execute(delete(FotoUsuario).where(FotoUsuario.usuario_id == usuario.id))
+    usuario.foto_chave = None
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+
+@router.get(
+    "/fotos/{chave}",
+    summary="Ver uma foto de perfil",
+    description=(
+        "Devolve a imagem. Não exige login, para poder ser usada numa tag <img>. A `chave` é aleatória "
+        "(vem em `foto_url`) e muda quando a foto é trocada. Contas desativadas não mostram a foto."
+    ),
+    response_class=Response,
+    responses={200: {"content": {t: {} for t in FORMATOS}}, 404: {"description": "Foto não encontrada"}},
+)
+def ver_foto(chave: uuid.UUID, db: Session = Depends(get_db)):
+    foto = db.scalar(
+        select(FotoUsuario).join(Usuario, Usuario.id == FotoUsuario.usuario_id).where(
+            Usuario.foto_chave == chave, Usuario.ativo
+        )
+    )
+    if foto is None:
+        raise HTTPException(404, "Foto não encontrada")
+    # O endereço muda a cada troca, então o navegador da pessoa pode guardar a imagem
+    return Response(
+        content=foto.conteudo,
+        media_type=foto.tipo,
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
+    )
+
+
 def avisar_troca_senha(email: str, nome: str) -> None:
     """Aviso de segurança: se não foi a pessoa, ela sabe que precisa agir."""
     try:
@@ -425,7 +512,7 @@ def avisar_exclusao(email: str, nome: str) -> None:
     status_code=204,
     summary="Excluir minha conta",
     description=(
-        "Exige a senha. Os dados pessoais (nome e e-mail) são apagados e a conta deixa de "
+        "Exige a senha. Os dados pessoais (nome, e-mail e foto) são apagados e a conta deixa de "
         "funcionar. Ingressos válidos de eventos futuros são cancelados. Os registros de venda "
         "continuam (sem os dados pessoais) para os relatórios dos organizadores. Organizadores "
         "com eventos publicados precisam cancelá-los antes; administradores não podem se excluir por aqui."
@@ -475,6 +562,8 @@ def excluir_minha_conta(
     db.execute(delete(Avaliacao).where(Avaliacao.usuario_id == usuario.id))  # comentários também são dados pessoais
 
     # Apaga os dados pessoais e trava a conta
+    db.execute(delete(FotoUsuario).where(FotoUsuario.usuario_id == usuario.id))
+    usuario.foto_chave = None
     usuario.nome = "Conta excluída"
     usuario.email = f"excluido-{usuario.id}@contas.invalid"
     usuario.senha_hash = gerar_hash(gerar_token_redefinicao()[0])  # senha que ninguém conhece

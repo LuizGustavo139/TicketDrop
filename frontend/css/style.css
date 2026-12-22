@@ -16,7 +16,7 @@ a{color:var(--acento)}
 .nav-conta{display:flex;align-items:center;gap:12px;padding-left:20px;border-left:1px solid rgba(255,255,255,.15);flex-shrink:0}
 .usuario{display:flex;align-items:center;gap:10px;font-weight:600;font-size:.95rem}
 .usuario .nome{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--acento);color:#fff;font:700 .95rem "Bricolage Grotesque",sans-serif;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.avatar{position:relative;overflow:hidden;flex-shrink:0;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--acento);color:#fff;font:700 .95rem "Bricolage Grotesque",sans-serif;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
 #nav .sair,#nav .entrar{font:600 .9rem "Figtree",sans-serif;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:7px 14px;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
 #nav .sair:hover,#nav .entrar:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.55)}
 #nav .entrar{background:var(--canhoto);color:var(--tinta);border-color:var(--canhoto)}
@@ -485,8 +485,6 @@ a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-dec
 .org-topo .avatar{width:64px;height:64px;font-size:1.7rem;flex-shrink:0}
 .org-topo h1{font-size:clamp(1.7rem,4vw,2.4rem)}
 .org-topo p{margin:4px 0 0;color:var(--suave)}
-.evp-org{margin:0 0 12px;color:var(--suave);font-size:.92rem}
-.evp-org a{font-weight:600}
 .link-publico{margin:10px 0 0;font-size:.92rem}
 .link-publico a{font-weight:600}
 .virar-org{margin-left:8px;padding:4px 8px;color:var(--acento)}
@@ -535,6 +533,18 @@ a.usuario.ativo .avatar{box-shadow:0 0 0 2px var(--canhoto)}
 .conta-card .msg{margin:14px 0 0}
 .conta-card input[readonly]{background:#eef1f6;color:var(--suave);cursor:default}
 .conta-card .dica{margin:6px 0 0}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.avatar-grande{width:84px;height:84px;font-size:2.2rem}
+.foto-previa{display:block;width:200px;height:200px;margin:20px auto 0;border-radius:50%;object-fit:cover;background:#e8ebf3}
+/* Foto ao lado do nome (listas, organizador do evento, entrada) */
+.pessoa{display:flex;align-items:center;gap:10px}
+.pessoa>div{min-width:0}
+.evp-organizador{margin-top:20px;padding-top:16px;border-top:1px solid var(--linha)}
+.evp-organizador small{display:block;color:var(--suave)}
+.placar-ultimas li .avatar{color:#fff;width:28px;height:28px;font-size:.8rem}
+.resultado .avatar{margin:14px auto 0}
+.conta-foto{display:flex;align-items:center;gap:18px;margin-top:16px}
+.conta-foto .dica{display:block}
 .conta-perfil{margin-top:16px;padding:10px 14px;border-radius:10px;background:#f3f5ff;font-size:.92rem;color:var(--suave)}
 .conta-perfil b{color:var(--tinta)}
 

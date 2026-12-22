@@ -29,6 +29,8 @@ CREATE TABLE usuarios (
                       CHECK (organizador_status IN ('pendente', 'aprovado', 'recusado')),
   -- Tokens de login emitidos antes disso deixam de valer
   senha_alterada_em   TIMESTAMPTZ,
+  -- Parte aleatória do endereço da foto de perfil (nulo = sem foto)
+  foto_chave          UUID UNIQUE,
   -- Falso = conta desativada pelo administrador
   ativo               BOOLEAN NOT NULL DEFAULT TRUE,
   -- Quando aceitou os termos de uso e a política de privacidade
@@ -242,4 +244,14 @@ CREATE TABLE capas_evento (
   tipo       VARCHAR(20) NOT NULL
              CHECK (tipo IN ('image/jpeg', 'image/png', 'image/webp')),
   conteudo   BYTEA NOT NULL
+);
+
+-- -----------------------------------------------------
+-- Foto de perfil dos usuários (no banco, como as capas)
+-- -----------------------------------------------------
+CREATE TABLE fotos_usuario (
+  usuario_id  INT PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+  tipo        VARCHAR(20) NOT NULL
+              CHECK (tipo IN ('image/jpeg', 'image/png', 'image/webp')),
+  conteudo    BYTEA NOT NULL
 );

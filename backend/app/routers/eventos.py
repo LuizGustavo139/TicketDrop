@@ -9,6 +9,7 @@ from app import email as correio
 from app.categorias import CATEGORIAS, Categoria
 from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_opcional
+from app.imagens import FORMATOS, exigir_imagem, ler_imagem
 from app.models import CapaEvento, Evento, Ingresso, Pedido, TipoIngresso, Usuario
 from app.utils import formatar_brl, formatar_data_br
 from app.vendas import agendar_avisos_de_vaga, quem_avisar_de_vaga
@@ -16,6 +17,7 @@ from app.schemas import (
     CategoriaInfo,
     EventoAtualizar,
     EventoCriar,
+    EventoDetalhe,
     EventoResposta,
     TipoIngressoAtualizar,
     TipoIngressoCriar,
@@ -227,7 +229,7 @@ def listar_meus_eventos(
 
 @router.get(
     "/{evento_id}",
-    response_model=EventoResposta,
+    response_model=EventoDetalhe,
     summary="Detalhar evento",
     description="Público para eventos publicados. Rascunhos só aparecem para o organizador dono.",
     responses={404: {"description": "Evento não encontrado"}},
@@ -455,32 +457,10 @@ def apagar_tipo_ingresso(
 
 # -------------------------------------------------------------------- capa
 TAMANHO_MAX_CAPA = 2 * 1024 * 1024  # 2 MB (o site já reduz a imagem antes de enviar)
-_FORMATOS = ("image/jpeg", "image/png", "image/webp")
-
-
-def _tipo_da_imagem(dados: bytes) -> str | None:
-    """Descobre o formato pelos primeiros bytes do arquivo (não confia no nome nem no cabeçalho)."""
-    if dados.startswith(bytes.fromhex("ffd8ff")):
-        return "image/jpeg"
-    if dados.startswith(bytes.fromhex("89504e470d0a1a0a")):
-        return "image/png"
-    if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP":
-        return "image/webp"
-    return None
 
 
 async def _ler_imagem(request: Request) -> bytes:
-    """Lê o corpo da requisição (a imagem), parando se passar do tamanho máximo."""
-    mensagem = f"A imagem pode ter no máximo {TAMANHO_MAX_CAPA // (1024 * 1024)} MB"
-    tamanho = request.headers.get("content-length", "")
-    if tamanho.isdigit() and int(tamanho) > TAMANHO_MAX_CAPA:
-        raise HTTPException(413, mensagem)
-    dados = bytearray()
-    async for parte in request.stream():
-        dados.extend(parte)
-        if len(dados) > TAMANHO_MAX_CAPA:
-            raise HTTPException(413, mensagem)
-    return bytes(dados)
+    return await ler_imagem(request, TAMANHO_MAX_CAPA)
 
 
 def _evento_editavel(db: Session, evento_id: int, usuario: Usuario) -> Evento:
@@ -501,7 +481,7 @@ def _evento_editavel(db: Session, evento_id: int, usuario: Usuario) -> Evento:
         "rascunhos e eventos publicados."
     ),
     openapi_extra={"requestBody": {"required": True, "content": {
-        t: {"schema": {"type": "string", "format": "binary"}} for t in _FORMATOS
+        t: {"schema": {"type": "string", "format": "binary"}} for t in FORMATOS
     }}},
     responses={
         403: {"description": "Evento de outro organizador"},
@@ -517,11 +497,7 @@ def enviar_capa(
     db: Session = Depends(get_db),
 ):
     evento = _evento_editavel(db, evento_id, usuario)
-    if not dados:
-        raise HTTPException(422, "Envie a imagem no corpo da requisição")
-    tipo = _tipo_da_imagem(dados)
-    if tipo is None:
-        raise HTTPException(415, "Formato não aceito. Use uma imagem JPEG, PNG ou WebP.")
+    tipo = exigir_imagem(dados)
 
     capa = db.get(CapaEvento, evento.id)
     if capa is None:
@@ -558,7 +534,7 @@ def remover_capa(
     summary="Ver a capa do evento",
     description="Devolve a imagem. Pública, para poder ser usada direto numa tag <img>.",
     response_class=Response,
-    responses={200: {"content": {t: {} for t in _FORMATOS}}, 404: {"description": "Evento sem capa"}},
+    responses={200: {"content": {t: {} for t in FORMATOS}}, 404: {"description": "Evento sem capa"}},
 )
 def ver_capa(evento_id: int, v: int | None = None, db: Session = Depends(get_db)):
     capa = db.get(CapaEvento, evento_id)

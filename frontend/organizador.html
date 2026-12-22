@@ -19,7 +19,7 @@ async function carregar() {
     document.title = o.nome + " — TicketDrop";
     const n = o.eventos_realizados;
     $("org").innerHTML =
-      '<header class="org-topo"><span class="avatar" aria-hidden="true">' + esc(o.nome.trim().charAt(0).toUpperCase()) + "</span>" +
+      '<header class="org-topo">' + avatarHtml(o) +
         "<div><h1>" + esc(o.nome) + "</h1><p>Organiza eventos no TicketDrop desde " + mesAno(o.organizador_desde) +
         (n ? " · " + n + " evento" + (n > 1 ? "s" : "") + " realizado" + (n > 1 ? "s" : "") : "") + "</p>" +
         (o.total_avaliacoes ? '<p class="aval-resumo"><span class="estrelas" aria-hidden="true">' + estrelas(o.nota_media) + "</span><b>" + nota1(o.nota_media) + "</b> · " +

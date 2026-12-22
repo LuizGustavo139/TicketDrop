@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.database import get_db
 from app.deps import exigir_organizador
-from app.models import Avaliacao, Evento, Ingresso, ListaEspera, Pedido, TipoIngresso, Usuario
+from app.models import Avaliacao, Evento, Ingresso, ListaEspera, Pedido, TipoIngresso, Usuario, endereco_foto
 from app.schemas import (
     Comprador,
     EntradaRecente,
@@ -216,7 +216,13 @@ def calcular_placar(db: Session, evento: Evento, ultimas: int = 8) -> Placar:
         .where(TipoIngresso.evento_id == evento.id, Pedido.status == "pago")
     ).one()
     recentes = db.execute(
-        select(func.coalesce(Ingresso.nome_convidado, Usuario.nome), TipoIngresso.nome, Ingresso.usado_em)
+        select(
+            func.coalesce(Ingresso.nome_convidado, Usuario.nome),
+            TipoIngresso.nome,
+            Ingresso.usado_em,
+            # A foto é de quem tem a conta: não serve para o convidado
+            case((Ingresso.nome_convidado.is_(None), Usuario.foto_chave)),
+        )
         .select_from(Ingresso)
         .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
         .join(Usuario, Ingresso.dono_id == Usuario.id)
@@ -229,7 +235,7 @@ def calcular_placar(db: Session, evento: Evento, ultimas: int = 8) -> Placar:
         titulo=evento.titulo,
         entraram=int(entraram),
         total=int(total),
-        ultimas=[EntradaRecente(nome=n, tipo=t, usado_em=u) for n, t, u in recentes],
+        ultimas=[EntradaRecente(nome=n, tipo=t, usado_em=u, foto_url=endereco_foto(f)) for n, t, u, f in recentes],
     )
 
 
@@ -267,7 +273,7 @@ def compradores(
     dono = aliased(Usuario)
     comprador = aliased(Usuario)
     linhas = db.execute(
-        select(Ingresso, TipoIngresso.nome, Pedido.criado_em, dono.nome, dono.email, comprador.id, comprador.nome)
+        select(Ingresso, TipoIngresso.nome, Pedido.criado_em, dono.nome, dono.email, dono.foto_chave, comprador.id, comprador.nome)
         .join(Pedido, Ingresso.pedido_id == Pedido.id)
         .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
         .join(dono, Ingresso.dono_id == dono.id)
@@ -288,6 +294,7 @@ def compradores(
             convidado=ing.nome_convidado,
             email=email,
             comprado_por=nome_comprador if id_comprador != ing.dono_id else None,
+            foto_url=None if ing.nome_convidado else endereco_foto(foto_chave),
         )
-        for ing, tipo, comprado_em, nome, email, id_comprador, nome_comprador in linhas
+        for ing, tipo, comprado_em, nome, email, foto_chave, id_comprador, nome_comprador in linhas
     ]
