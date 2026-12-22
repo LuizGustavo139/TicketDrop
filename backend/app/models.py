@@ -35,6 +35,13 @@ class Usuario(Base):
     criado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Parte aleatória do endereço da foto de perfil; muda a cada troca (nulo = sem foto)
+    foto_chave: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True)
+
+    @property
+    def foto_url(self) -> str | None:
+        """Endereço da foto de perfil na API."""
+        return f"/auth/fotos/{self.foto_chave}" if self.foto_chave else None
 
 
 class Evento(Base):
@@ -231,6 +238,15 @@ class ListaEspera(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     avisado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FotoUsuario(Base):
+    """Foto de perfil (os bytes ficam aqui, fora da tabela usuarios)."""
+    __tablename__ = "fotos_usuario"
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(20))
+    conteudo: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class CapaEvento(Base):

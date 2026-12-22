@@ -1,11 +1,20 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TicketDrop"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>TicketDrop — Minha conta</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">TicketDrop</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
-  <div class="intro"><h1>Minha conta</h1><p>Atualize seus dados e sua senha.</p></div>
+  <div class="intro"><h1>Minha conta</h1><p>Atualize sua foto, seus dados e sua senha.</p></div>
   <div class="conta-grid">
     <form class="conta-card" id="f-dados">
       <h2>Seus dados</h2>
       <div id="msg-dados" aria-live="polite"></div>
+      <div class="conta-foto">
+        <span class="avatar avatar-grande" id="cd-avatar" aria-hidden="true"></span>
+        <div>
+          <input type="file" id="cd-foto" accept="image/jpeg,image/png,image/webp" hidden>
+          <button type="button" class="btn sec" id="cd-foto-escolher" aria-describedby="cd-foto-dica">Adicionar foto</button>
+          <button type="button" class="btn-texto risco" id="cd-foto-remover" hidden>Remover foto</button>
+          <small class="dica" id="cd-foto-dica">JPG, PNG ou WebP. O centro da imagem é recortado em um quadrado.</small>
+        </div>
+      </div>
       <div class="campo"><label for="cd-nome">Nome</label><input id="cd-nome" minlength="2" maxlength="100" required autocomplete="name"></div>
       <div class="campo"><label for="cd-email">E-mail</label><input id="cd-email" type="email" readonly aria-describedby="cd-email-dica"><small class="dica" id="cd-email-dica">O e-mail foi confirmado no cadastro e não pode ser trocado por aqui.</small></div>
       <div class="conta-perfil" id="cd-perfil"></div>
@@ -31,7 +40,7 @@
   <section class="conta-card conta-perigo">
     <div>
       <h2>Excluir minha conta</h2>
-      <p>Seu nome e e-mail são apagados e você não consegue mais entrar. Ingressos de eventos que ainda não aconteceram são cancelados. <a href="privacidade.html#privacidade">Saiba o que acontece com os seus dados.</a></p>
+      <p>Seu nome, e-mail e foto são apagados e você não consegue mais entrar. Ingressos de eventos que ainda não aconteceram são cancelados. <a href="privacidade.html#privacidade">Saiba o que acontece com os seus dados.</a></p>
     </div>
     <button class="btn perigo" type="button" id="abrir-exclusao">Excluir minha conta</button>
   </section>
@@ -41,7 +50,7 @@
   <form id="f-excluir" novalidate>
     <h2 id="ex-titulo">Excluir minha conta?</h2>
     <ul class="ex-lista">
-      <li>Seu nome e e-mail serão apagados e o login deixará de funcionar.</li>
+      <li>Seu nome, e-mail e foto serão apagados e o login deixará de funcionar.</li>
       <li>Ingressos válidos de eventos que ainda não aconteceram serão <b>cancelados</b>.</li>
       <li>Isso <b>não pode ser desfeito</b>. Para usar o site de novo, será preciso criar outra conta.</li>
     </ul>
@@ -58,7 +67,14 @@ const PERFIL = { cliente: "Cliente", organizador: "Organizador", admin: "Adminis
 
 function msg(id, texto, ok) { $(id).innerHTML = '<div class="msg' + (ok ? " ok" : "") + '" role="' + (ok ? "status" : "alert") + '">' + esc(texto) + "</div>"; }
 
+function preencherFoto(u) {
+  preencherAvatar($("cd-avatar"), u);
+  $("cd-foto-escolher").textContent = u.foto_url ? "Trocar foto" : "Adicionar foto";
+  $("cd-foto-remover").hidden = !u.foto_url;
+}
+
 function preencher(u) {
+  preencherFoto(u);
   $("cd-nome").value = u.nome;
   $("cd-email").value = u.email;
   let perfil = "Perfil: <b>" + (PERFIL[u.tipo] || u.tipo) + "</b>";
@@ -79,6 +95,27 @@ document.querySelectorAll(".ver").forEach((b) => (b.onclick = () => {
   b.textContent = mostrar ? "Ocultar" : "Mostrar";
   b.setAttribute("aria-pressed", mostrar);
 }));
+
+// ---------- Foto de perfil (salva assim que é escolhida) ----------
+async function mudarFoto(acao, texto) {
+  const botoes = [$("cd-foto-escolher"), $("cd-foto-remover")];
+  botoes.forEach((b) => (b.disabled = true));
+  try {
+    const u = await acao();
+    localStorage.setItem("usuario", JSON.stringify(u));
+    montarNav();
+    preencherFoto(u); // só a foto: não apaga um nome que esteja sendo digitado
+    msg("msg-dados", texto, true);
+  } catch (e) { msg("msg-dados", e.message); }
+  finally { botoes.forEach((b) => (b.disabled = false)); }
+}
+$("cd-foto-escolher").onclick = () => $("cd-foto").click();
+$("cd-foto").onchange = () => {
+  const arquivo = $("cd-foto").files[0];
+  $("cd-foto").value = ""; // permite escolher o mesmo arquivo de novo
+  if (arquivo) mudarFoto(async () => api("/auth/eu/foto", { metodo: "PUT", arquivo: await prepararFoto(arquivo) }), "Foto atualizada.");
+};
+$("cd-foto-remover").onclick = () => mudarFoto(() => api("/auth/eu/foto", { metodo: "DELETE" }), "Foto removida.");
 
 $("f-dados").onsubmit = (ev) => {
   ev.preventDefault();

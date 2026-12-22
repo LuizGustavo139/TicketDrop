@@ -158,6 +158,40 @@ async function prepararCapa(arquivo) {
   throw new Error("Essa imagem é grande demais, mesmo comprimida. Tente outra.");
 }
 
+// Endereço completo da foto de perfil (ou null se a pessoa não tiver foto)
+const fotoUrl = (u) => (u && u.foto_url ? API + u.foto_url : null);
+
+// Conteúdo do círculo do avatar: a inicial do nome, com a foto por cima quando houver.
+// Sem internet a foto some e a inicial aparece.
+function preencherAvatar(el, u) {
+  el.textContent = String(u.nome || "?").trim().charAt(0).toUpperCase();
+  const url = fotoUrl(u);
+  if (!url) return;
+  const img = document.createElement("img");
+  img.alt = "";
+  img.onerror = () => img.remove();
+  img.src = url;
+  el.appendChild(img);
+}
+
+// Recorta o centro da foto em um quadrado de no máximo 400 px, em JPEG, antes de enviar.
+// Isso também tira os dados escondidos da foto (como o local onde ela foi tirada).
+async function prepararFoto(arquivo) {
+  if (!arquivo || !arquivo.type.startsWith("image/")) throw new Error("Escolha um arquivo de imagem (JPG, PNG ou WebP).");
+  let imagem;
+  try { imagem = await createImageBitmap(arquivo); } catch { throw new Error("Não foi possível abrir essa imagem."); }
+  const lado = Math.min(imagem.width, imagem.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = Math.min(400, lado);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(imagem, (imagem.width - lado) / 2, (imagem.height - lado) / 2, lado, lado, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+  if (!blob) throw new Error("Não foi possível preparar essa imagem.");
+  return blob;
+}
+
 // Sem suporte a View Transitions entre páginas: usa uma animação simples de entrada.
 if (!("onpagereveal" in window)) document.documentElement.classList.add("sem-vt");
 
@@ -173,10 +207,11 @@ function montarNav() {
     (u && u.tipo === "organizador" ? link("painel.html", "Meus eventos") + link("validar.html", "Validar entrada") : "") +
     (u && u.tipo === "admin" ? link("admin.html", "Administração") : "");
   const conta = u
-    ? `<a class="usuario${atual === "conta.html" ? " ativo" : ""}" href="conta.html" title="Minha conta"><span class="avatar" aria-hidden="true">${esc(String(u.nome || "?").trim().charAt(0).toUpperCase())}</span><span class="nome">${esc(u.nome)}</span></a><button id="sair" class="sair" type="button">Sair</button>`
+    ? `<a class="usuario${atual === "conta.html" ? " ativo" : ""}" href="conta.html" title="Minha conta"><span class="avatar" aria-hidden="true"></span><span class="nome">${esc(u.nome)}</span></a><button id="sair" class="sair" type="button">Sair</button>`
     : '<a class="entrar" href="login.html">Entrar</a>';
   document.getElementById("nav").innerHTML =
     `<div class="nav-links">${links}</div><div class="nav-conta">${conta}</div>`;
+  if (u) preencherAvatar(document.querySelector("#nav .avatar"), u);
   const sair = document.getElementById("sair");
   if (sair) sair.onclick = () => Auth.sair();
   mostrarAvisoGuardado();

@@ -63,6 +63,12 @@ class UsuarioResposta(BaseModel):
     )
 
 
+class MinhaConta(UsuarioResposta):
+    foto_url: str | None = Field(
+        default=None, description="Caminho da foto de perfil na API (some o endereço da API na frente), ou nulo"
+    )
+
+
 class UsuarioAdmin(UsuarioResposta):
     criado_em: datetime
     ativo: bool = True
