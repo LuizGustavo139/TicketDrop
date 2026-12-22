@@ -81,8 +81,11 @@ class ResumoAdmin(BaseModel):
     organizadores_pendentes: int
     novas_contas_7_dias: int
     eventos_por_status: dict[str, int]
-    ingressos_vendidos: int = Field(description="Ingressos pagos e não cancelados, em todos os eventos")
-    receita: Decimal
+    ingressos_vendidos: int = Field(description="Ingressos pagos e não cancelados, sem os eventos cancelados")
+    receita: Decimal = Field(description="Soma do preço pago desses ingressos (eventos cancelados não entram)")
+    receita_por_situacao: dict[str, Decimal] = Field(
+        default={}, description="Receita separada por situação do evento: publicado (à venda), encerrado e rascunho"
+    )
 
 
 class EventoAdmin(BaseModel):

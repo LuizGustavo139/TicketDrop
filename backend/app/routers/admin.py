@@ -90,11 +90,23 @@ def resumo(db: Session = Depends(get_db)):
     pendentes = db.scalar(select(func.count()).where(ativos, Usuario.organizador_status == "pendente"))
     novas = db.scalar(select(func.count()).where(ativos, Usuario.criado_em > datetime.now(timezone.utc) - timedelta(days=7)))
     por_status = dict(db.execute(select(Evento.status, func.count()).group_by(Evento.status)).all())
-    vendidos, receita = db.execute(
-        select(func.count(Ingresso.id), func.coalesce(func.sum(Ingresso.preco_pago), 0))
-        .join(Pedido, Ingresso.pedido_id == Pedido.id)
-        .where(Pedido.status == "pago", Ingresso.status != "cancelado")
-    ).one()
+    # Vendas por situação do evento. Evento cancelado não entra nos totais: mesmo os
+    # ingressos que já tinham sido usados na entrada não são receita de quem organizou.
+    vendas = {
+        status: (int(qtd), Decimal(str(valor)))
+        for status, qtd, valor in db.execute(
+            select(Evento.status, func.count(Ingresso.id), func.coalesce(func.sum(Ingresso.preco_pago), 0))
+            .select_from(Ingresso)
+            .join(Pedido, Ingresso.pedido_id == Pedido.id)
+            .join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id)
+            .join(Evento, TipoIngresso.evento_id == Evento.id)
+            .where(Pedido.status == "pago", Ingresso.status != "cancelado")
+            .group_by(Evento.status)
+        ).all()
+    }
+    validos = [v for s, v in vendas.items() if s != "cancelado"]
+    vendidos = sum(q for q, _ in validos)
+    receita = sum((r for _, r in validos), Decimal("0"))
     return ResumoAdmin(
         contas_por_tipo={t: por_tipo.get(t, 0) for t in ("cliente", "organizador", "admin")},
         contas_desativadas=desativadas,
@@ -102,7 +114,8 @@ def resumo(db: Session = Depends(get_db)):
         novas_contas_7_dias=novas,
         eventos_por_status={s: por_status.get(s, 0) for s in ("rascunho", "publicado", "encerrado", "cancelado")},
         ingressos_vendidos=vendidos,
-        receita=Decimal(str(receita)),
+        receita=receita,
+        receita_por_situacao={s: vendas.get(s, (0, Decimal("0")))[1] for s in ("publicado", "encerrado", "rascunho")},
     )
 
 

@@ -1,7 +1,7 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TicketDrop"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>TicketDrop — Administração</title><script src="js/api.js"></script></head><body>
 <header class="topo-site"><div class="in"><a class="marca" href="index.html">TicketDrop</a><nav id="nav"></nav></div></header><script>montarNav()</script>
 <main>
-  <div class="intro"><h1>Administração</h1><p>Números do sistema, contas, eventos e pedidos para ser organizador.</p></div>
+  <div class="intro"><h1>Administração</h1><p>Números do sistema, contas e eventos.</p></div>
   <div class="adm-abas" role="tablist" aria-label="Seções">
     <button role="tab" type="button" data-aba="geral">Visão geral</button>
     <button role="tab" type="button" data-aba="contas">Contas</button>
@@ -63,8 +63,9 @@ carregadores.geral = async () => {
     $("kpis").innerHTML =
       kpi("Clientes", c.cliente, r.novas_contas_7_dias + " contas novas nos últimos 7 dias") +
       kpi("Organizadores", c.organizador, "criam eventos sem precisar de aprovação") +
-      kpi("Ingressos vendidos", r.ingressos_vendidos, "sem os cancelados") +
-      kpi("Receita total", brl(r.receita), "todos os eventos");
+      kpi("Ingressos vendidos", r.ingressos_vendidos, "sem os cancelados e sem eventos cancelados") +
+      kpi("Receita total", brl(r.receita), brl((r.receita_por_situacao || {}).publicado || 0) + " em eventos à venda · " +
+        brl((r.receita_por_situacao || {}).encerrado || 0) + " em encerrados");
     $("blocos").innerHTML =
       '<div class="adm-bloco"><h2>Eventos</h2><ul>' + Object.entries(e).map(([s, n]) => '<li><span class="ev-status ' + s + '">' + STATUS[s] + "</span><b>" + n + "</b></li>").join("") + "</ul></div>" +
       '<div class="adm-bloco"><h2>Contas</h2><ul><li><span>Administradores</span><b>' + c.admin + "</b></li><li><span>Desativadas</span><b>" + r.contas_desativadas + "</b></li></ul></div>";

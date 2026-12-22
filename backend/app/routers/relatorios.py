@@ -99,11 +99,13 @@ def relatorio_geral(
                 ocupacao=_ocupacao(vendidos, int(cap)),
             )
         )
+    # Os totais deixam de fora os eventos cancelados (o dinheiro não fica com o organizador)
+    ativos = [e for e in eventos if e.status != "cancelado"]
     return RelatorioGeral(
-        ingressos_vendidos=sum(e.ingressos_vendidos for e in eventos),
+        ingressos_vendidos=sum(e.ingressos_vendidos for e in ativos),
         ingressos_cancelados=sum(e.ingressos_cancelados for e in eventos),
-        ingressos_usados=sum(e.ingressos_usados for e in eventos),
-        receita=sum((e.receita for e in eventos), Decimal("0")),
+        ingressos_usados=sum(e.ingressos_usados for e in ativos),
+        receita=sum((e.receita for e in ativos), Decimal("0")),
         eventos=eventos,
     )
 

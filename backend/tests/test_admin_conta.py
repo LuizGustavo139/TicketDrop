@@ -174,3 +174,27 @@ def test_conta_desativada_nao_recebe_aviso_de_cancelamento(
     assert [e[1] for e in sem_emails] == [dados_ativa["email"]]
     with engine.connect() as c:  # os ingressos das duas contas foram cancelados
         assert c.execute(text("SELECT count(*) FROM ingressos WHERE status = 'cancelado'")).scalar_one() == 3
+
+
+def test_resumo_separa_situacoes_e_ignora_cancelados(client, novo_usuario, evento_publicado):
+    """Evento cancelado sai dos totais, mesmo com ingresso já usado; encerrado continua, separado."""
+    admin, _ = novo_usuario("admin")
+    org, ativo = evento_publicado(tipos=[("Pista", "40.00", 10)])
+    _, cancelado = evento_publicado(tipos=[("VIP", "500.00", 10)], cabecalho=org)
+    _, passado = evento_publicado(tipos=[("Geral", "100.00", 10)], cabecalho=org)
+    cliente, _ = novo_usuario("cliente")
+    comprar(client, cliente, ativo["tipos_ingresso"][0]["id"])
+    usado = comprar(client, cliente, cancelado["tipos_ingresso"][0]["id"])[0]
+    comprar(client, cliente, passado["tipos_ingresso"][0]["id"])
+    client.post("/ingressos/validar", headers=org, json={"codigo_qr": usado["codigo_qr"]})
+    client.patch(f"/eventos/{cancelado['id']}", headers=org, json={"status": "cancelado"})
+    with engine.begin() as c:
+        c.execute(text("UPDATE eventos SET status = 'encerrado', data_hora = now() - interval '2 days' WHERE id = :id"), {"id": passado["id"]})
+
+    r = client.get("/admin/resumo", headers=admin).json()
+    assert r["ingressos_vendidos"] == 2 and Decimal(r["receita"]) == Decimal("140.00")
+    assert Decimal(r["receita_por_situacao"]["publicado"]) == Decimal("40.00")
+    assert Decimal(r["receita_por_situacao"]["encerrado"]) == Decimal("100.00")
+
+    geral = client.get("/relatorios/eventos", headers=org).json()  # os números do painel do organizador
+    assert geral["ingressos_vendidos"] == 2 and Decimal(geral["receita"]) == Decimal("140.00")

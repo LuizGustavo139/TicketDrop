@@ -91,6 +91,7 @@ def test_cancelados_saem_da_receita_e_aparecem_separados(client, novo_usuario, e
     assert rel["tipos"][0]["quantidade_vendida"] == 1 and rel["tipos"][0]["ingressos_cancelados"] == 2
     assert sum(d["ingressos"] for d in rel["vendas_por_dia"]) == 1
 
+    # Nos totais gerais, o evento cancelado não entra (nem o ingresso que já tinha sido usado)
     geral = client.get("/relatorios/eventos", headers=org).json()
-    assert geral["ingressos_vendidos"] == 1 and geral["ingressos_cancelados"] == 2
-    assert Decimal(geral["receita"]) == Decimal("50.00")
+    assert geral["ingressos_vendidos"] == 0 and geral["ingressos_cancelados"] == 2
+    assert Decimal(geral["receita"]) == Decimal("0")
