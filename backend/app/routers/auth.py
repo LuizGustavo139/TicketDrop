@@ -11,7 +11,7 @@ from app import email as correio
 from app.config import settings
 from app.database import get_db
 from app.deps import get_usuario_atual
-from app.models import Evento, FalhaLogin, Ingresso, ListaEspera, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
+from app.models import Avaliacao, Evento, FalhaLogin, Ingresso, ListaEspera, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
 from app.schemas import (
     AtualizarConta,
     CodigoEnviado,
@@ -472,6 +472,7 @@ def excluir_minha_conta(
     cancelar_e_devolver_vagas(db, cancelados)
     avisos = quem_avisar_de_vaga(db, [i.tipo_ingresso.evento_id for i in cancelados])
     db.execute(delete(ListaEspera).where(ListaEspera.usuario_id == usuario.id))
+    db.execute(delete(Avaliacao).where(Avaliacao.usuario_id == usuario.id))  # comentários também são dados pessoais
 
     # Apaga os dados pessoais e trava a conta
     usuario.nome = "Conta excluída"

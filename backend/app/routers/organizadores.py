@@ -6,7 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.models import Evento, Usuario
+from app.models import Avaliacao, Evento, Usuario
+from app.routers.avaliacoes import media_e_total
 from app.schemas import OrganizadorPublico
 
 router = APIRouter(prefix="/organizadores", tags=["Organizadores"])
@@ -36,6 +37,8 @@ def ver_organizador(organizador_id: int, db: Session = Depends(get_db)):
             (Evento.status == "encerrado") | ((Evento.status == "publicado") & (Evento.data_hora < agora)),
         )
     )
+    media, total = media_e_total(db, Avaliacao.evento_id.in_(select(Evento.id).where(Evento.organizador_id == org.id)))
     return OrganizadorPublico(
-        id=org.id, nome=org.nome, organizador_desde=org.criado_em, eventos=proximos, eventos_realizados=realizados
+        id=org.id, nome=org.nome, organizador_desde=org.criado_em, eventos=proximos, eventos_realizados=realizados,
+        nota_media=media, total_avaliacoes=total,
     )

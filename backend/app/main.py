@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import admin, auth, cupons, eventos, lista_espera, organizadores, ingressos, pedidos, relatorios
+from app.routers import admin, auth, avaliacoes, cupons, eventos, lista_espera, organizadores, ingressos, pedidos, relatorios
 
 DESCRICAO = """
 API para venda e validação de ingressos de eventos.
@@ -32,6 +32,7 @@ TAGS = [
     {"name": "Cupons", "description": "Códigos de desconto de cada evento."},
     {"name": "Lista de espera", "description": "Aviso por e-mail quando abre vaga num evento esgotado."},
     {"name": "Organizadores", "description": "Página pública de cada organizador."},
+    {"name": "Avaliações", "description": "Nota e comentário de quem entrou no evento."},
     {"name": "Pedidos", "description": "Compra de ingressos, em transação única e sem venda acima do estoque."},
     {"name": "Ingressos", "description": "Ingressos do usuário e validação do QR Code na entrada."},
     {"name": "Relatórios", "description": "Vendas, receita e entradas dos eventos do organizador."},
@@ -62,6 +63,7 @@ app.include_router(eventos.router)
 app.include_router(cupons.router)
 app.include_router(lista_espera.router)
 app.include_router(organizadores.router)
+app.include_router(avaliacoes.router)
 app.include_router(pedidos.router)
 app.include_router(ingressos.router)
 app.include_router(relatorios.router)

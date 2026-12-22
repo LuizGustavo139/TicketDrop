@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import CHAR, Boolean, DateTime, ForeignKey, LargeBinary, Numeric, String, Text, Uuid, func
+from sqlalchemy import CHAR, Boolean, SmallInteger, DateTime, ForeignKey, LargeBinary, Numeric, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -237,6 +237,19 @@ class ListaEspera(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     avisado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Avaliacao(Base):
+    """Nota de 1 a 5 (e comentário opcional) de quem entrou no evento."""
+    __tablename__ = "avaliacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evento_id: Mapped[int] = mapped_column(ForeignKey("eventos.id", ondelete="CASCADE"))
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
+    nota: Mapped[int] = mapped_column(SmallInteger)
+    comentario: Mapped[str | None] = mapped_column(String(500))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class CapaEvento(Base):
