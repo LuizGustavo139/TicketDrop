@@ -27,7 +27,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - **Cupom de desconto** na compra, com o total atualizado antes de confirmar
 - **Cancelar um ingresso** que comprou, até 24 horas antes do evento (a vaga volta para a venda)
 - Aviso por e-mail se o evento for cancelado
-- Página própria de cada evento (`evento.html?id=...`), com botões para compartilhar e enviar pelo WhatsApp
+- Página própria de cada evento (`evento.html?id=...`), com botões para compartilhar, enviar pelo WhatsApp, **adicionar à agenda** (arquivo `.ics` ou Google Agenda) e o local com link para o **Google Maps**
+- **Lista de espera** em eventos esgotados: quando abre vaga (cancelamento, mais ingressos ou um tipo novo), todos da lista recebem um e-mail, e quem comprar primeiro leva
 - E-mail com os ingressos (resumo e códigos) logo depois da compra
 - Tela "Meus ingressos" com o código QR de cada ingresso, agrupados por evento e separados em "Próximos" e "Passados, cancelados e transferidos" (os transferidos mostram para quem foram e quando)
 - "Meus ingressos" funciona **sem internet** depois de aberto uma vez (os ingressos ficam guardados no aparelho e são apagados ao sair da conta)
@@ -167,6 +168,7 @@ TicketDrop/
 | `ingressos` | pedido, tipo, `codigo_qr`, status (`valido`, `usado`, `cancelado`), `usado_em`, `preco_pago` (preço no momento da compra), `dono_id` (quem tem o ingresso agora), `nome_convidado` |
 | `transferencias` | histórico de transferências de ingresso (de quem, para quem, quando) |
 | `capas_evento` | imagem de capa de cada evento (formato e conteúdo) |
+| `lista_espera` | quem espera vaga em cada evento esgotado e quando foi avisado |
 | `falhas_login` | tentativas de login erradas (e-mail, IP, horário) |
 | `redefinicoes_senha` | links de "esqueci minha senha" (hash do token, validade, uso) |
 | `verificacoes_email` | códigos de confirmação do e-mail no cadastro (hash, tentativas, validade, uso) |
@@ -290,7 +292,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 204 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 210 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -363,6 +365,7 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://t
 | GET / POST | `/eventos/{id}/cupons` | organizador | Lista ou cria cupons |
 | PATCH / DELETE | `/eventos/{id}/cupons/{cupom_id}` | organizador | Edita, desativa ou apaga um cupom |
 | POST | `/eventos/{id}/cupons/conferir` | logado | Confere um cupom antes da compra |
+| GET / POST / DELETE | `/eventos/{id}/lista-espera` | logado | Ver, entrar ou sair da lista de espera |
 | POST | `/pedidos` | logado | Compra ingressos (aceita `cupom`) |
 | GET | `/pedidos/meus` | logado | Pedidos do usuário |
 | GET | `/ingressos/meus` | logado | Ingressos do usuário (comprados ou recebidos) |
