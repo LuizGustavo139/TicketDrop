@@ -131,6 +131,9 @@ async function categorias() {
   return mapa;
 }
 
+// Link do Google Maps para o local de um evento
+const mapaUrl = (local) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(local);
+
 // Endereço completo da capa de um evento (ou null se ele não tiver capa)
 const capaUrl = (e) => (e && e.capa_url ? API + e.capa_url : null);
 

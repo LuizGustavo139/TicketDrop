@@ -56,6 +56,8 @@ function desenhar(aviso = "") {
   const aVenda = !sit && e.status === "publicado";
   const compraveis = aVenda ? e.tipos_ingresso.filter((t) => t.disponiveis > 0 && vendaDe(t) === "aberta") : [];
   const compravel = compraveis.length > 0;
+  // Esgotado: nada à venda agora e nenhum lote para abrir depois
+  const esgotado = aVenda && e.tipos_ingresso.length > 0 && !compravel && !e.tipos_ingresso.some((t) => vendaDe(t) === "em_breve");
   const comCampoCupom = compravel && Auth.token && compraveis.some((t) => Number(t.preco) > 0);
   const voltar = encodeURIComponent("evento.html?id=" + e.id);
   document.title = e.titulo + " — TicketDrop";
@@ -72,8 +74,10 @@ function desenhar(aviso = "") {
         : '<header class="evp-topo">') +
         (e.categoria && nomesCategoria[e.categoria] ? '<a class="tag-categoria clara" href="index.html?categoria=' + e.categoria + '">' + esc(nomesCategoria[e.categoria]) + "</a>" : "") +
         "<h1>" + esc(e.titulo) + "</h1>" +
-        '<div class="evp-meta"><span>' + ic.data + dataBR(e.data_hora) + "</span><span>" + ic.local + esc(e.local) + "</span></div>" +
+        '<div class="evp-meta"><span>' + ic.data + dataBR(e.data_hora) + '</span><a class="evp-mapa" href="' + esc(mapaUrl(e.local)) + '" target="_blank" rel="noopener" title="Abrir no Google Maps">' + ic.local + esc(e.local) + "</a></div>" +
         '<div class="evp-compartilhar">' +
+          (!sit || sit[0] === "rascunho" ? '<button class="evp-btn" id="agenda" type="button">' + ic.data + "Adicionar à agenda</button>" +
+            '<a class="evp-btn" id="google-agenda" target="_blank" rel="noopener">' + ic.data + "Google Agenda</a>" : "") +
           '<button class="evp-btn" id="compartilhar" type="button">' + ic.compartilhar + "Compartilhar</button>" +
           '<a class="evp-btn whatsapp" id="whatsapp" target="_blank" rel="noopener">' + ic.whatsapp + "WhatsApp</a>" +
         "</div>" +
@@ -92,11 +96,17 @@ function desenhar(aviso = "") {
             '<p class="limite-pessoa">Até ' + limite() + " ingresso" + (limite() > 1 ? "s" : "") + " por pessoa neste evento, somando todas as suas compras." +
             (limite() > 1 ? " A partir do 2º, informe o nome de cada convidado." : "") + "</p>" : "") +
           botao +
+          (esgotado ? '<div id="espera" class="evp-espera"></div>' : "") +
         "</aside>" +
       "</div>" +
     "</article>";
 
   desenharCupom();
+  if (esgotado) carregarEspera();
+  if ($("agenda")) {
+    $("agenda").onclick = () => baixarAgenda(e);
+    $("google-agenda").href = googleAgendaUrl(e);
+  }
 
   // Compartilhar: menu nativo do celular, ou copia o link no computador
   const texto = e.titulo + " — " + dataBR(e.data_hora) + " · " + e.local;
@@ -118,6 +128,64 @@ function itensEscolhidos() {
   return [...document.querySelectorAll(".evp-compra select[data-tipo]")]
     .map((s) => ({ tipo_ingresso_id: Number(s.dataset.tipo), quantidade: Number(s.value), preco: Number(s.dataset.preco) }))
     .filter((i) => i.quantidade > 0);
+}
+
+// ---------- Agenda ----------
+// O sistema não sabe quanto dura cada evento: a agenda marca 3 horas a partir do início
+const DURACAO = 3 * 3600e3;
+const carimbo = (d) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const linkEvento = (e) => location.origin + location.pathname + "?id=" + e.id;
+function googleAgendaUrl(e) {
+  const inicio = new Date(e.data_hora);
+  return "https://calendar.google.com/calendar/render?" + new URLSearchParams({
+    action: "TEMPLATE", text: e.titulo, location: e.local,
+    dates: carimbo(inicio) + "/" + carimbo(inicio.getTime() + DURACAO),
+    details: "Ingressos: " + linkEvento(e),
+  });
+}
+// Arquivo .ics: abre no calendário do celular, do Outlook ou do Google
+function baixarAgenda(e) {
+  const txt = (s) => String(s).replace(/\\/g, "\\\\").replace(/([,;])/g, "\\$1").replace(/\r?\n/g, "\\n");
+  const inicio = new Date(e.data_hora);
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TicketDrop//PT-BR", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
+    "UID:evento-" + e.id + "@ticketdrop", "DTSTAMP:" + carimbo(Date.now()),
+    "DTSTART:" + carimbo(inicio), "DTEND:" + carimbo(inicio.getTime() + DURACAO),
+    "SUMMARY:" + txt(e.titulo), "LOCATION:" + txt(e.local), "DESCRIPTION:" + txt("Ingressos: " + linkEvento(e)), "URL:" + linkEvento(e),
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT2H", "DESCRIPTION:" + txt(e.titulo), "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+  a.download = "ticketdrop-evento-" + e.id + ".ics";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ---------- Lista de espera ----------
+function desenharEspera(naLista, erro = "") {
+  const el = $("espera");
+  if (!el) return;
+  const voltar = encodeURIComponent("evento.html?id=" + evento.id);
+  el.innerHTML = !Auth.token
+    ? "<b>Esgotado.</b><p>Entre na lista de espera e receba um e-mail se abrir vaga.</p>" +
+      '<a class="btn sec" href="login.html?voltar=' + voltar + '">Entrar para usar a lista de espera</a>'
+    : naLista
+      ? '<b>Você está na lista de espera.</b><p>Avisaremos por e-mail se abrir vaga. Todos da lista são avisados juntos: quem comprar primeiro leva.</p>' +
+        '<button class="btn-texto" type="button" id="espera-sair">Sair da lista</button>'
+      : "<b>Esgotado.</b><p>Quer ser avisado se abrir vaga, por cancelamento ou novos ingressos?</p>" +
+        '<button class="btn" type="button" id="espera-entrar">Entrar na lista de espera</button>';
+  if (erro) el.insertAdjacentHTML("beforeend", '<small class="cupom-erro" role="alert">' + esc(erro) + "</small>");
+}
+async function carregarEspera() {
+  if (!Auth.token) { desenharEspera(false); return; }
+  try { desenharEspera((await api("/eventos/" + id + "/lista-espera")).na_lista); }
+  catch { desenharEspera(false); }
+}
+async function mudarEspera(entrar) {
+  try {
+    if (entrar) await api("/eventos/" + id + "/lista-espera", { metodo: "POST" });
+    else await api("/eventos/" + id + "/lista-espera", { metodo: "DELETE" });
+    desenharEspera(entrar);
+  } catch (err) { desenharEspera(!entrar, err.message); }
 }
 
 // ---------- Cupom de desconto ----------
@@ -205,6 +273,7 @@ $("evento").onchange = (ev) => { if (!ev.target.closest("#convidados")) atualiza
 $("evento").oninput = (ev) => { if (ev.target.matches("#convidados input")) ev.target.classList.remove("faltando"); };
 
 $("evento").onclick = async (ev) => {
+  if (ev.target.id === "espera-entrar" || ev.target.id === "espera-sair") { ev.target.disabled = true; mudarEspera(ev.target.id === "espera-entrar"); return; }
   if (ev.target.id === "cupom-tirar") { cupom = null; desenharCupom(); atualizarTotal(); return; }
   if (ev.target.id !== "comprar") return;
   const botao = ev.target;

@@ -62,6 +62,7 @@ function canhoto(e) {
     return "<small>Vendas a partir de</small><strong>" + new Date(abre).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + "</strong>";
   }
   const min = Math.min(...aVenda.map((t) => Number(t.preco)));
+  if (min === 0 && aVenda.every((t) => Number(t.preco) === 0)) return "<small>Ingressos</small><strong>Grátis</strong>";
   return "<small>a partir de</small><strong>" + (min === 0 ? "Grátis" : brl(min)) + "</strong>";
 }
 

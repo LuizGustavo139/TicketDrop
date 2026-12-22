@@ -84,7 +84,7 @@ function grupo(g) {
   const e = g.evento, n = g.ingressos.filter((i) => i.status !== "cancelado").length;
   return '<section class="mi-grupo"><header class="mi-cab"><div>' +
       '<h2><a href="evento.html?id=' + e.id + '">' + esc(e.titulo) + "</a></h2>" +
-      '<p class="meta">' + dataBR(e.data_hora) + " · " + esc(e.local) + "</p></div>" +
+      '<p class="meta">' + dataBR(e.data_hora) + ' · <a class="link-mapa" href="' + esc(mapaUrl(e.local)) + '" target="_blank" rel="noopener">' + esc(e.local) + "</a></p></div>" +
       '<span class="mi-qtd">' + (n ? n + " ingresso" + (n > 1 ? "s" : "") : g.ingressos.length ? "Cancelado" : "Transferido") + "</span></header>" +
     '<div class="lista">' + g.ingressos.map(bilhete).join("") + (g.transferidos || []).map(bilheteTransferido).join("") + "</div></section>";
 }

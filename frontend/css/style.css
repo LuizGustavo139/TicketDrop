@@ -451,6 +451,16 @@ a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-dec
 .dlg-sub{margin:6px 0 0;color:var(--suave);font-size:.92rem}
 @media(max-width:560px){.cupom-linha{grid-template-columns:minmax(0,1fr) auto}.cupom-dados{grid-row:2;grid-column:1/-1;text-align:left}}
 
+/* ===== Mapa, agenda e lista de espera ===== */
+a.evp-mapa{display:inline-flex;align-items:center;gap:8px;color:inherit;text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:4px}
+a.evp-mapa:hover{text-decoration-color:var(--canhoto)}
+a.link-mapa{color:inherit;text-underline-offset:3px}
+.evp-espera{margin-top:16px;padding:16px;border-radius:12px;background:#f3f5ff;border:1.5px solid #dfe4ff}
+.evp-espera b{display:block;font-size:1.02rem}
+.evp-espera p{margin:4px 0 12px;color:var(--suave);font-size:.9rem;line-height:1.5}
+.evp-espera .btn{width:100%;justify-content:center}
+.evp-espera .btn-texto{padding:6px 0;color:var(--erro)}
+
 /* ===== Nome dos convidados ===== */
 .evp-convidados:not(:empty){padding:14px 0;border-top:1px dashed var(--linha)}
 .evp-convidados h3{margin:0 0 6px;font-size:1rem}

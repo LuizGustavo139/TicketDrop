@@ -33,7 +33,8 @@ function desenhar(r) {
     kpi("Ingressos vendidos", e.ingressos_vendidos, "de " + e.capacidade + " (" + e.ocupacao + "%)") +
     kpi("Arrecadado", brl(e.receita)) +
     kpi("Validados na entrada", e.ingressos_usados, faltam + " ainda não entraram") +
-    (comCancelados ? kpi("Cancelados", e.ingressos_cancelados, "fora da receita") : "") + "</div>";
+    (comCancelados ? kpi("Cancelados", e.ingressos_cancelados, "fora da receita") : "") +
+    (e.lista_espera ? kpi("Lista de espera", e.lista_espera, "esperando vaga") : "") + "</div>";
 
   h += '<h2 class="sub">Por tipo de ingresso</h2><div class="rolagem"><table class="tabela"><thead><tr><th>Tipo</th><th class="num">Preço atual</th><th class="num">Vendidos</th><th>Ocupação</th>' + (comCancelados ? '<th class="num">Cancelados</th>' : "") + '<th class="num">Validados</th><th class="num">Receita</th></tr></thead><tbody>' +
     (r.tipos.length ? r.tipos.map((t) => linhaTipo(t, comCancelados)).join("") : '<tr><td colspan="7" class="vazio">Nenhum tipo de ingresso cadastrado.</td></tr>') + "</tbody></table></div>";
