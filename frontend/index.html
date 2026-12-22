@@ -50,32 +50,6 @@ function datasDoPeriodo(periodo) {
   return [null, null];
 }
 
-function canhoto(e) {
-  if (!e.tipos_ingresso.length) return "<small>Ingressos</small><strong>Em breve</strong>";
-  if (e.tipos_ingresso.every((t) => t.disponiveis <= 0)) return "<small>Ingressos</small><strong>Esgotado</strong>";
-  // Só os ingressos que dá para comprar agora contam para o "a partir de"
-  const aVenda = e.tipos_ingresso.filter((t) => t.disponiveis > 0 && (t.situacao_venda || "aberta") === "aberta");
-  if (!aVenda.length) {
-    const futuros = e.tipos_ingresso.filter((t) => t.situacao_venda === "em_breve").map((t) => t.vendas_inicio);
-    if (!futuros.length) return "<small>Vendas</small><strong>Encerradas</strong>";
-    const abre = futuros.sort((a, b) => new Date(a) - new Date(b))[0];
-    return "<small>Vendas a partir de</small><strong>" + new Date(abre).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + "</strong>";
-  }
-  const min = Math.min(...aVenda.map((t) => Number(t.preco)));
-  if (min === 0 && aVenda.every((t) => Number(t.preco) === 0)) return "<small>Ingressos</small><strong>Grátis</strong>";
-  return "<small>a partir de</small><strong>" + (min === 0 ? "Grátis" : brl(min)) + "</strong>";
-}
-
-function cartao(e, novo = false, ordem = 0) {
-  // Cada cartão é um link para a página do evento (dá para abrir em nova aba e compartilhar)
-  const capa = capaUrl(e);
-  const categoria = e.categoria && nomesCategoria[e.categoria] ? '<span class="tag-categoria">' + esc(nomesCategoria[e.categoria]) + "</span>" : "";
-  return '<a class="ingresso' + (capa ? " com-capa" : "") + (novo ? " entrando" : "") + '" href="evento.html?id=' + e.id + '" data-id="' + e.id + '"' + (novo ? ' style="animation-delay:' + Math.min(ordem, 8) * 45 + 'ms"' : "") + '>' +
-    (capa ? '<img class="ing-capa" src="' + esc(capa) + '" alt="" loading="lazy">' : "") +
-    '<div class="corpo">' + categoria + "<h2>" + esc(e.titulo) + '</h2><p class="meta">' + esc(e.local) + " · " + dataBR(e.data_hora) + "</p></div>" +
-    '<div class="canhoto">' + canhoto(e) + "</div></a>";
-}
-
 // Pede um evento a mais do que mostra: se ele vier, ainda há outra página
 async function buscarPagina(offset) {
   const params = new URLSearchParams({ limite: POR_PAGINA + 1, offset });

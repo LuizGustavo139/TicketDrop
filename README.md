@@ -36,7 +36,8 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Página **"Minha conta"**: trocar o nome e a senha (com aviso por e-mail quando a senha muda)
 
 **Organizador**
-- Cadastro sujeito a **aprovação de um administrador** (até lá, a conta funciona como cliente)
+- Cadastro direto, **sem aprovação**: a conta de organizador já cria eventos. Quem se cadastrou como cliente pode virar organizador em "Minha conta"
+- **Página pública** (`organizador.html?id=...`) com o nome, desde quando organiza, os próximos eventos e quantos já realizou. A página de cada evento mostra "Organizado por", com link para ela
 - Criação de eventos (nascem como `rascunho`), escolhendo **quantos ingressos cada pessoa pode ter** (de 1 a 10)
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade, direto no painel (a quantidade não pode ficar abaixo do já vendido)
 - **Período de venda** por ingresso (opcional): o lote abre e fecha sozinho nas datas marcadas, então dá para programar 1º e 2º lote
@@ -53,7 +54,6 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - Visão geral: contas por perfil, eventos por situação, ingressos vendidos e receita total
 - Contas: buscar, **desativar** (a pessoa não entra mais, os logins abertos caem e ela não recebe aviso de evento cancelado) e reativar
 - Eventos: ver todos e **cancelar um evento problemático** (os compradores são avisados por e-mail)
-- Aprovações: aprovar ou recusar pedidos de organizador
 
 **Privacidade (LGPD)**
 - Página "Privacidade e termos de uso", com link no rodapé de todas as páginas
@@ -108,10 +108,12 @@ TicketDrop/
 ├── backend/
 │   ├── app/
 │   │   ├── routers/
-│   │   │   ├── admin.py         # aprovação de organizadores
+│   │   │   ├── admin.py         # administração: resumo, contas e moderação de eventos
 │   │   │   ├── auth.py          # cadastro, login, limite de tentativas e redefinição de senha
 │   │   │   ├── eventos.py       # eventos e tipos de ingresso
 │   │   │   ├── cupons.py        # cupons de desconto
+│   │   │   ├── lista_espera.py  # lista de espera de eventos esgotados
+│   │   │   ├── organizadores.py # página pública do organizador
 │   │   │   ├── pedidos.py       # compra de ingressos
 │   │   │   ├── ingressos.py     # meus ingressos e validação do QR
 │   │   │   └── relatorios.py    # relatórios do organizador
@@ -151,7 +153,8 @@ TicketDrop/
     ├── relatorio.html
     ├── validar.html             # leitura do QR na entrada
     ├── privacidade.html         # política de privacidade e termos de uso
-    └── admin.html               # administração: visão geral, contas, eventos e aprovações
+    ├── organizador.html         # página pública de um organizador
+    └── admin.html               # administração: visão geral, contas e eventos
 ```
 
 ### Modelo de dados
@@ -244,13 +247,13 @@ Abra a pasta `frontend/` no VS Code e clique em **Go Live** (Live Server) no `in
 
 ### 6. Criar o primeiro administrador
 
-Quem se cadastra como organizador precisa ser aprovado por um admin. Para criar o primeiro (ou transformar uma conta existente em admin), de dentro de `backend/`:
+O administrador modera o sistema: desativa contas e cancela eventos problemáticos. Para criar o primeiro (ou transformar uma conta existente em admin), de dentro de `backend/`:
 
 ```bash
 python -m app.cli criar-admin
 ```
 
-Ele pergunta e-mail, nome e senha. Depois, entre no site com essa conta e use a aba **Aprovações**.
+Ele pergunta e-mail, nome e senha. Depois, entre no site com essa conta e use a aba **Administração**.
 
 ### E-mails (código de cadastro e "esqueci minha senha")
 
@@ -292,7 +295,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 210 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, aprovação de organizadores, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 210 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, cadastro de organizadores e página pública, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -346,7 +349,7 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://t
 | Método | Rota | Quem acessa | Descrição |
 |---|---|---|---|
 | POST | `/auth/cadastro/codigo` | público | Envia o código de 6 dígitos para o e-mail (1º passo do cadastro) |
-| POST | `/auth/cadastro` | público | Cria a conta com o código recebido (organizador fica `pendente`) |
+| POST | `/auth/cadastro` | público | Cria a conta com o código recebido (organizador já pode criar eventos) |
 | POST | `/auth/login` | público | Devolve o token JWT (bloqueia após várias senhas erradas) |
 | GET | `/auth/eu` | logado | Dados do usuário |
 | POST | `/auth/esqueci-senha` | público | Gera o link de redefinição de senha |
@@ -380,7 +383,9 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://t
 | GET | `/relatorios/eventos/{id}` | organizador | Relatório de um evento |
 | GET | `/relatorios/eventos/{id}/placar` | organizador | Quantos entraram, de quantos vendidos, e as últimas entradas |
 | GET | `/relatorios/eventos/{id}/compradores` | organizador | Lista de quem tem ingresso do evento |
-| GET | `/admin/organizadores` | admin | Pedidos de organizador (`?status=pendente`, `aprovado` ou `recusado`) |
+| POST | `/auth/eu/organizador` | logado | Transforma a conta de cliente em organizador |
+| GET | `/organizadores/{id}` | público | Página pública do organizador |
+| GET | `/admin/organizadores` | admin | Pedidos antigos de organizador, de antes do cadastro direto (`?status=pendente`, `aprovado` ou `recusado`) |
 | POST | `/admin/organizadores/{id}/aprovar` | admin | Aprova o organizador |
 | POST | `/admin/organizadores/{id}/recusar` | admin | Recusa o pedido (a conta continua como cliente) |
 | GET | `/admin/resumo` | admin | Números gerais do sistema |
@@ -392,7 +397,7 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://t
 
 ### Fluxo de uso
 
-1. O organizador pede o código em `POST /auth/cadastro/codigo`, se cadastra com ele e `"tipo": "organizador"`, um admin aprova o pedido e ele faz login.
+1. O organizador pede o código em `POST /auth/cadastro/codigo`, se cadastra com ele e `"tipo": "organizador"` e faz login.
 2. Cria um evento, cria os tipos de ingresso e publica com `PATCH /eventos/{id}`.
 3. O cliente se cadastra, faz login e compra em `POST /pedidos`:
 

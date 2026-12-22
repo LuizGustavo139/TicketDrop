@@ -62,9 +62,20 @@ function preencher(u) {
   $("cd-nome").value = u.nome;
   $("cd-email").value = u.email;
   let perfil = "Perfil: <b>" + (PERFIL[u.tipo] || u.tipo) + "</b>";
-  if (u.organizador_status === "pendente") perfil += " · pedido para ser organizador em análise";
-  if (u.organizador_status === "recusado") perfil += " · pedido para ser organizador recusado";
+  if (u.tipo === "cliente") perfil += '<button class="btn-texto virar-org" type="button" id="virar-org">Quero organizar eventos</button>';
+  if (u.tipo === "organizador") perfil += ' · <a href="organizador.html?id=' + u.id + '">ver minha página pública</a>';
   $("cd-perfil").innerHTML = perfil;
+  if ($("virar-org")) $("virar-org").onclick = virarOrganizador;
+}
+
+async function virarOrganizador() {
+  if (!confirm("Passar a organizar eventos?\n\nVocê poderá criar eventos e vender ingressos. Seus ingressos comprados continuam na conta.")) return;
+  try {
+    const eu = await api("/auth/eu/organizador", { metodo: "POST" });
+    localStorage.setItem("usuario", JSON.stringify(eu));
+    avisar("Pronto! Agora você pode criar eventos.");
+    location.href = "painel.html";
+  } catch (err) { msg("msg-dados", err.message); }
 }
 
 async function enviar(form, acao) {

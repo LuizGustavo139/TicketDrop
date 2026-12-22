@@ -6,7 +6,6 @@
     <button role="tab" type="button" data-aba="geral">Visão geral</button>
     <button role="tab" type="button" data-aba="contas">Contas</button>
     <button role="tab" type="button" data-aba="eventos">Eventos</button>
-    <button role="tab" type="button" data-aba="aprovacoes">Aprovações <span class="adm-contador" id="contador-pendentes" hidden></span></button>
   </div>
   <div id="msg" aria-live="polite"></div>
 
@@ -33,14 +32,6 @@
     <div class="rolagem"><table class="tabela cp-tabela"><thead><tr><th>Evento</th><th>Organizador</th><th>Data</th><th class="num">Vendidos</th><th>Situação</th><th></th></tr></thead><tbody id="eventos-corpo"></tbody></table></div>
   </section>
 
-  <section class="adm-painel" id="aba-aprovacoes" role="tabpanel" hidden>
-    <div class="filtro-abas" role="tablist" aria-label="Situação do pedido">
-      <button role="tab" type="button" data-status="pendente" aria-selected="true">Pendentes</button>
-      <button role="tab" type="button" data-status="aprovado" aria-selected="false">Aprovados</button>
-      <button role="tab" type="button" data-status="recusado" aria-selected="false">Recusados</button>
-    </div>
-    <div id="aprov-lista" class="aprov-lista"></div>
-  </section>
 </main>
 <script>
 const u = Auth.usuario;
@@ -55,7 +46,7 @@ function aviso(texto, ok) { $("msg").innerHTML = '<div class="msg' + (ok ? " ok"
 // ---------- Abas (a aba aberta fica no endereço: admin.html#contas) ----------
 const carregadores = {};
 function abrir(aba) {
-  if (!["geral", "contas", "eventos", "aprovacoes"].includes(aba)) aba = "geral";
+  if (!["geral", "contas", "eventos"].includes(aba)) aba = "geral";
   document.querySelectorAll(".adm-abas [data-aba]").forEach((b) => b.setAttribute("aria-selected", b.dataset.aba === aba));
   document.querySelectorAll(".adm-painel").forEach((p) => (p.hidden = p.id !== "aba-" + aba));
   history.replaceState(null, "", "#" + aba);
@@ -71,19 +62,14 @@ carregadores.geral = async () => {
     const c = r.contas_por_tipo, e = r.eventos_por_status;
     $("kpis").innerHTML =
       kpi("Clientes", c.cliente, r.novas_contas_7_dias + " contas novas nos últimos 7 dias") +
-      kpi("Organizadores", c.organizador, r.organizadores_pendentes ? r.organizadores_pendentes + " pedido(s) esperando aprovação" : "nenhum pedido pendente") +
+      kpi("Organizadores", c.organizador, "criam eventos sem precisar de aprovação") +
       kpi("Ingressos vendidos", r.ingressos_vendidos, "sem os cancelados") +
       kpi("Receita total", brl(r.receita), "todos os eventos");
     $("blocos").innerHTML =
       '<div class="adm-bloco"><h2>Eventos</h2><ul>' + Object.entries(e).map(([s, n]) => '<li><span class="ev-status ' + s + '">' + STATUS[s] + "</span><b>" + n + "</b></li>").join("") + "</ul></div>" +
       '<div class="adm-bloco"><h2>Contas</h2><ul><li><span>Administradores</span><b>' + c.admin + "</b></li><li><span>Desativadas</span><b>" + r.contas_desativadas + "</b></li></ul></div>";
-    atualizarContador(r.organizadores_pendentes);
   } catch (err) { aviso(err.message); }
 };
-function atualizarContador(n) {
-  $("contador-pendentes").hidden = !n;
-  $("contador-pendentes").textContent = n;
-}
 
 // ---------- Contas ----------
 function linhaConta(c) {
@@ -153,45 +139,5 @@ $("eventos-corpo").onclick = async (ev) => {
   } catch (err) { aviso(err.message); b.disabled = false; }
 };
 
-// ---------- Aprovações (pedidos para ser organizador) ----------
-let filtroAprov = "pendente";
-const VAZIO = { pendente: "Nenhum pedido esperando aprovação.", aprovado: "Nenhum organizador aprovado ainda.", recusado: "Nenhum pedido recusado." };
-function linhaPedido(p) {
-  const inicial = esc(String(p.nome || "?").trim().charAt(0).toUpperCase());
-  const acoes = p.organizador_status === "pendente"
-    ? '<button class="btn-texto risco" data-acao="recusar">Recusar</button><button class="btn" data-acao="aprovar">Aprovar</button>'
-    : p.organizador_status === "recusado" ? '<button class="btn sec" data-acao="aprovar">Aprovar mesmo assim</button>' : '<span class="ev-status publicado">Aprovado</span>';
-  return '<article class="aprov-item" data-id="' + p.id + '" data-nome="' + esc(p.nome) + '"><span class="avatar" aria-hidden="true">' + inicial + "</span>" +
-    '<div class="aprov-info"><b>' + esc(p.nome) + "</b><span>" + esc(p.email) + " · pediu em " + dataCurta(p.criado_em) + "</span></div>" +
-    '<div class="aprov-acoes">' + acoes + "</div></article>";
-}
-carregadores.aprovacoes = async () => {
-  try {
-    const lista = await api("/admin/organizadores?status=" + filtroAprov);
-    $("aprov-lista").innerHTML = lista.length ? lista.map(linhaPedido).join("") : '<div class="ev-vazio"><b>Tudo em dia</b>' + VAZIO[filtroAprov] + "</div>";
-    if (filtroAprov === "pendente") atualizarContador(lista.length);
-  } catch (err) { aviso(err.message); }
-};
-document.querySelector(".filtro-abas").onclick = (ev) => {
-  const b = ev.target.closest("[data-status]"); if (!b) return;
-  filtroAprov = b.dataset.status;
-  document.querySelectorAll(".filtro-abas button").forEach((x) => x.setAttribute("aria-selected", x === b));
-  $("msg").innerHTML = ""; carregadores.aprovacoes();
-};
-$("aprov-lista").onclick = async (ev) => {
-  const b = ev.target.closest("[data-acao]"); if (!b) return;
-  const item = b.closest(".aprov-item"), acao = b.dataset.acao, nome = item.dataset.nome;
-  if (acao === "recusar" && !confirm("Recusar o pedido de " + nome + "? A conta continua como cliente.")) return;
-  b.disabled = true;
-  try {
-    await api("/admin/organizadores/" + item.dataset.id + "/" + acao, { metodo: "POST" });
-    aviso(nome + (acao === "aprovar" ? " agora é organizador(a)." : ": pedido recusado."), true);
-    item.classList.add("saindo");
-    setTimeout(carregadores.aprovacoes, 250);
-  } catch (e) { b.disabled = false; aviso(e.message); }
-};
-
-// Contador de pendentes já aparece na aba, mesmo sem abri-la
-api("/admin/organizadores?status=pendente").then((l) => atualizarContador(l.length)).catch(() => {});
 abrir(location.hash.slice(1));
 </script></body></html>
