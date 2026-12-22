@@ -410,6 +410,8 @@ class ResumoEvento(BaseModel):
     ingressos_vendidos: int = Field(description="Ingressos vendidos e não cancelados")
     ingressos_cancelados: int = Field(default=0, description="Ingressos cancelados (ex.: evento cancelado)")
     lista_espera: int = Field(default=0, description="Pessoas esperando vaga (ainda não avisadas)")
+    nota_media: float | None = Field(default=None, description="Média das avaliações (1 a 5)")
+    total_avaliacoes: int = 0
     capacidade: int
     ingressos_usados: int  # já passaram pela validação na entrada
     receita: Decimal
@@ -460,6 +462,36 @@ class OrganizadorPublico(BaseModel):
     organizador_desde: datetime
     eventos: list["EventoResposta"] = Field(description="Próximos eventos publicados")
     eventos_realizados: int = Field(description="Eventos que já aconteceram")
+    nota_media: float | None = Field(default=None, description="Média das avaliações de todos os eventos (1 a 5)")
+    total_avaliacoes: int = 0
+
+
+class AvaliacaoEnviar(BaseModel):
+    nota: int = Field(ge=1, le=5, description="De 1 a 5")
+    comentario: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = Field(
+        default=None, description="Opcional, até 500 caracteres"
+    )
+
+    @field_validator("comentario")
+    @classmethod
+    def vazio_vira_nulo(cls, valor):
+        return valor or None
+
+
+class AvaliacaoPublica(BaseModel):
+    id: int
+    nome: str = Field(description="Só o primeiro nome de quem avaliou")
+    nota: int
+    comentario: str | None
+    criado_em: datetime
+
+
+class AvaliacoesEvento(BaseModel):
+    media: float | None = Field(description="Média das notas, com uma casa (nula se ninguém avaliou)")
+    total: int
+    avaliacoes: list[AvaliacaoPublica] = Field(description="As 50 mais recentes")
+    pode_avaliar: bool = Field(description="Se quem está logado entrou no evento e pode avaliar")
+    minha: AvaliacaoEnviar | None = Field(default=None, description="A avaliação de quem está logado, se já avaliou")
 
 
 class CategoriaInfo(BaseModel):

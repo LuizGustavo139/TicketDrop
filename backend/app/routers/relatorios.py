@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.database import get_db
 from app.deps import exigir_organizador
-from app.models import Evento, Ingresso, ListaEspera, Pedido, TipoIngresso, Usuario, endereco_foto
+from app.models import Avaliacao, Evento, Ingresso, ListaEspera, Pedido, TipoIngresso, Usuario, endereco_foto
 from app.schemas import (
     Comprador,
     EntradaRecente,
@@ -167,6 +167,8 @@ def relatorio_evento(
 
     vendidos = sum(t.quantidade_vendida for t in tipos)
     capacidade = sum(t.quantidade_total for t in tipos)
+    from app.routers.avaliacoes import media_e_total  # aqui dentro: evita importação circular
+    nota_media, total_avaliacoes = media_e_total(db, Avaliacao.evento_id == evento.id)
     resumo = ResumoEvento(
         evento_id=evento.id,
         titulo=evento.titulo,
@@ -181,6 +183,8 @@ def relatorio_evento(
         lista_espera=db.scalar(
             select(func.count(ListaEspera.id)).where(ListaEspera.evento_id == evento.id, ListaEspera.avisado_em.is_(None))
         ),
+        nota_media=nota_media,
+        total_avaliacoes=total_avaliacoes,
     )
     return RelatorioEvento(
         evento=resumo,

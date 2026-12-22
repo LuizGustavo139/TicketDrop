@@ -21,7 +21,9 @@ async function carregar() {
     $("org").innerHTML =
       '<header class="org-topo">' + avatarHtml(o) +
         "<div><h1>" + esc(o.nome) + "</h1><p>Organiza eventos no TicketDrop desde " + mesAno(o.organizador_desde) +
-        (n ? " · " + n + " evento" + (n > 1 ? "s" : "") + " realizado" + (n > 1 ? "s" : "") : "") + "</p></div></header>" +
+        (n ? " · " + n + " evento" + (n > 1 ? "s" : "") + " realizado" + (n > 1 ? "s" : "") : "") + "</p>" +
+        (o.total_avaliacoes ? '<p class="aval-resumo"><span class="estrelas" aria-hidden="true">' + estrelas(o.nota_media) + "</span><b>" + nota1(o.nota_media) + "</b> · " +
+          o.total_avaliacoes + " avaliaç" + (o.total_avaliacoes > 1 ? "ões" : "ão") + " dos eventos</p>" : "") + "</div></header>" +
       '<h2 class="sub">Próximos eventos</h2>' +
       (o.eventos.length
         ? '<div class="lista">' + o.eventos.map((e) => cartao(e)).join("") + "</div>"

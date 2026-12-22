@@ -56,6 +56,8 @@ function desenhar(aviso = "") {
   const aVenda = !sit && e.status === "publicado";
   const compraveis = aVenda ? e.tipos_ingresso.filter((t) => t.disponiveis > 0 && vendaDe(t) === "aberta") : [];
   const compravel = compraveis.length > 0;
+  // Avaliações: depois que o evento começa (só quem entrou pode avaliar)
+  const comAvaliacoes = e.status !== "cancelado" && e.status !== "rascunho" && new Date(e.data_hora) <= new Date();
   // Esgotado: nada à venda agora e nenhum lote para abrir depois
   const esgotado = aVenda && e.tipos_ingresso.length > 0 && !compravel && !e.tipos_ingresso.some((t) => vendaDe(t) === "em_breve");
   const comCampoCupom = compravel && Auth.token && compraveis.some((t) => Number(t.preco) > 0);
@@ -100,10 +102,12 @@ function desenhar(aviso = "") {
           (esgotado ? '<div id="espera" class="evp-espera"></div>' : "") +
         "</aside>" +
       "</div>" +
+      (comAvaliacoes ? '<section class="evp-avaliacoes" id="avaliar"><h2>Avaliações</h2><div id="aval-conteudo">Carregando…</div></section>' : "") +
     "</article>";
 
   desenharCupom();
   if (esgotado) carregarEspera();
+  if (comAvaliacoes) carregarAvaliacoes();
   if ($("agenda")) {
     $("agenda").onclick = () => baixarAgenda(e);
     $("google-agenda").href = googleAgendaUrl(e);
@@ -161,6 +165,49 @@ function baixarAgenda(e) {
   URL.revokeObjectURL(a.href);
 }
 
+// ---------- Avaliações ----------
+let avaliacoes = null;
+const ehAdmin = () => Auth.usuario && Auth.usuario.tipo === "admin";
+function desenharAvaliacoes(erro = "") {
+  const a = avaliacoes, el = $("aval-conteudo");
+  if (!el || !a) return;
+  const resumo = a.total
+    ? '<p class="aval-resumo"><span class="estrelas" aria-hidden="true">' + estrelas(a.media) + "</span><b>" + nota1(a.media) + "</b> · " + a.total + " avaliaç" + (a.total > 1 ? "ões" : "ão") + "</p>"
+    : '<p class="vazio">Ainda sem avaliações.</p>';
+  let form = "";
+  if (a.pode_avaliar) {
+    const m = a.minha || {};
+    form = '<form class="aval-form" id="f-avaliar"><fieldset><legend>' + (a.minha ? "Sua avaliação" : "Você foi ao evento. Como foi?") + "</legend>" +
+      '<div class="aval-estrelas">' + [5, 4, 3, 2, 1].map((n) =>
+        '<input type="radio" name="nota" id="nota-' + n + '" value="' + n + '"' + (m.nota === n ? " checked" : "") + '><label for="nota-' + n + '" title="' + n + ' de 5">★</label>').join("") + "</div></fieldset>" +
+      '<textarea id="aval-comentario" maxlength="500" rows="3" placeholder="Conte como foi (opcional)">' + esc(m.comentario || "") + "</textarea>" +
+      (erro ? '<small class="cupom-erro" role="alert">' + esc(erro) + "</small>" : "") +
+      '<div class="aval-acoes">' + (a.minha ? '<button class="btn-texto risco" type="button" id="aval-apagar">Apagar minha avaliação</button>' : "") +
+      '<button class="btn">' + (a.minha ? "Salvar alteração" : "Enviar avaliação") + "</button></div></form>";
+  } else if (!Auth.token) {
+    form = '<p class="aval-dica">Foi ao evento? <a href="login.html?voltar=' + encodeURIComponent("evento.html?id=" + id + "#avaliar") + '">Entre</a> para avaliar.</p>';
+  }
+  const lista = a.avaliacoes.map((x) =>
+    '<li><div><b>' + esc(x.nome) + '</b><span class="estrelas" aria-label="' + x.nota + ' de 5">' + estrelas(x.nota) + "</span>" +
+      "<small>" + new Date(x.criado_em).toLocaleDateString("pt-BR") + "</small>" +
+      (ehAdmin() ? '<button class="btn-texto risco" type="button" data-remover-aval="' + x.id + '">Remover</button>' : "") + "</div>" +
+      (x.comentario ? "<p>" + esc(x.comentario) + "</p>" : "") + "</li>").join("");
+  el.innerHTML = resumo + form + (lista ? '<ul class="aval-lista">' + lista + "</ul>" : "");
+}
+async function carregarAvaliacoes() {
+  try { avaliacoes = await api("/eventos/" + id + "/avaliacoes"); desenharAvaliacoes(); }
+  catch (err) { if ($("aval-conteudo")) $("aval-conteudo").innerHTML = '<p class="vazio">' + esc(err.message) + "</p>"; return; }
+  if (location.hash === "#avaliar") $("avaliar").scrollIntoView({ block: "start" });
+}
+async function enviarAvaliacao() {
+  const nota = document.querySelector('input[name="nota"]:checked');
+  if (!nota) { desenharAvaliacoes("Escolha de 1 a 5 estrelas."); return; }
+  try {
+    await api("/eventos/" + id + "/avaliacoes/minha", { metodo: "PUT", corpo: { nota: Number(nota.value), comentario: $("aval-comentario").value } });
+    await carregarAvaliacoes();
+  } catch (err) { desenharAvaliacoes(err.message); }
+}
+
 // ---------- Lista de espera ----------
 function desenharEspera(naLista, erro = "") {
   const el = $("espera");
@@ -199,6 +246,7 @@ function desenharCupom(erro = "", digitado = "") {
       (erro ? '<small class="cupom-erro" role="alert">' + esc(erro) + "</small>" : "");
 }
 $("evento").onsubmit = async (ev) => {
+  if (ev.target.id === "f-avaliar") { ev.preventDefault(); ev.target.querySelector(".btn").disabled = true; enviarAvaliacao(); return; }
   if (ev.target.id !== "f-cupom") return;
   ev.preventDefault();
   const codigo = $("cupom-codigo").value.trim();
@@ -274,6 +322,15 @@ $("evento").onchange = (ev) => { if (!ev.target.closest("#convidados")) atualiza
 $("evento").oninput = (ev) => { if (ev.target.matches("#convidados input")) ev.target.classList.remove("faltando"); };
 
 $("evento").onclick = async (ev) => {
+  if (ev.target.id === "aval-apagar" && confirm("Apagar sua avaliação?")) {
+    api("/eventos/" + id + "/avaliacoes/minha", { metodo: "DELETE" }).then(carregarAvaliacoes).catch((err) => desenharAvaliacoes(err.message));
+    return;
+  }
+  const rem = ev.target.closest("[data-remover-aval]");
+  if (rem && confirm("Remover esta avaliação? Ela some para todos.")) {
+    api("/admin/avaliacoes/" + rem.dataset.removerAval, { metodo: "DELETE" }).then(carregarAvaliacoes).catch((err) => desenharAvaliacoes(err.message));
+    return;
+  }
   if (ev.target.id === "espera-entrar" || ev.target.id === "espera-sair") { ev.target.disabled = true; mudarEspera(ev.target.id === "espera-entrar"); return; }
   if (ev.target.id === "cupom-tirar") { cupom = null; desenharCupom(); atualizarTotal(); return; }
   if (ev.target.id !== "comprar") return;

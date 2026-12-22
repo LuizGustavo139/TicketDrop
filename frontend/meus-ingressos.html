@@ -85,7 +85,9 @@ function grupo(g) {
   return '<section class="mi-grupo"><header class="mi-cab"><div>' +
       '<h2><a href="evento.html?id=' + e.id + '">' + esc(e.titulo) + "</a></h2>" +
       '<p class="meta">' + dataBR(e.data_hora) + ' · <a class="link-mapa" href="' + esc(mapaUrl(e.local)) + '" target="_blank" rel="noopener">' + esc(e.local) + "</a></p></div>" +
-      '<span class="mi-qtd">' + (n ? n + " ingresso" + (n > 1 ? "s" : "") : g.ingressos.length ? "Cancelado" : "Transferido") + "</span></header>" +
+      '<div class="mi-cab-dir">' + (g.ingressos.some((i) => i.status === "usado")
+        ? '<a class="mi-avaliar" href="evento.html?id=' + e.id + '#avaliar">★ Avaliar evento</a>' : "") +
+      '<span class="mi-qtd">' + (n ? n + " ingresso" + (n > 1 ? "s" : "") : g.ingressos.length ? "Cancelado" : "Transferido") + "</span></div></header>" +
     '<div class="lista">' + g.ingressos.map(bilhete).join("") + (g.transferidos || []).map(bilheteTransferido).join("") + "</div></section>";
 }
 
