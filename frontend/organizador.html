@@ -1,0 +1,39 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="img/icone.svg" type="image/svg+xml"><link rel="icon" href="img/icone-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="img/icone-180.png"><meta name="theme-color" content="#1a2040"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TicketDrop"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"><title>TicketDrop — Organizador</title><script src="js/api.js"></script></head><body>
+<header class="topo-site"><div class="in"><a class="marca" href="index.html">TicketDrop</a><nav id="nav"></nav></div></header><script>montarNav()</script>
+<main>
+  <p class="voltar-link"><a href="index.html">← Todos os eventos</a></p>
+  <div id="org" aria-live="polite"><div class="evp-carregando">Carregando…</div></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const orgId = new URLSearchParams(location.search).get("id");
+let nomesCategoria = {}; // usada pelo cartão de evento (api.js)
+
+const mesAno = (iso) => new Date(iso).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+
+async function carregar() {
+  if (!/^\d+$/.test(orgId || "")) { naoEncontrado(); return; }
+  try {
+    try { nomesCategoria = await categorias(); } catch { /* sem a etiqueta de categoria */ }
+    const o = await api("/organizadores/" + orgId);
+    document.title = o.nome + " — TicketDrop";
+    const n = o.eventos_realizados;
+    $("org").innerHTML =
+      '<header class="org-topo">' + avatarHtml(o) +
+        "<div><h1>" + esc(o.nome) + "</h1><p>Organiza eventos no TicketDrop desde " + mesAno(o.organizador_desde) +
+        (n ? " · " + n + " evento" + (n > 1 ? "s" : "") + " realizado" + (n > 1 ? "s" : "") : "") + "</p></div></header>" +
+      '<h2 class="sub">Próximos eventos</h2>' +
+      (o.eventos.length
+        ? '<div class="lista">' + o.eventos.map((e) => cartao(e)).join("") + "</div>"
+        : '<p class="vazio">Nenhum evento à venda no momento. Volte mais tarde!</p>');
+  } catch (err) {
+    if (err.status === 404) naoEncontrado();
+    else $("org").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
+  }
+}
+function naoEncontrado() {
+  document.title = "Organizador não encontrado — TicketDrop";
+  $("org").innerHTML = '<div class="ev-vazio"><b>Organizador não encontrado</b>O link pode estar incompleto. <a href="index.html">Ver todos os eventos</a></div>';
+}
+carregar();
+</script></body></html>

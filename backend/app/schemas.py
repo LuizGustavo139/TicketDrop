@@ -15,7 +15,7 @@ class UsuarioCadastro(BaseModel):
     email: EmailStr = Field(examples=["mary@email.com"])
     # bcrypt só aceita até 72 bytes, por isso o limite
     senha: str = Field(min_length=8, max_length=64, description="De 8 a 64 caracteres", examples=["minhasenha123"])
-    tipo: Literal["cliente", "organizador"] = Field(default="cliente", description="Perfil da conta")
+    tipo: Literal["cliente", "organizador"] = Field(default="cliente", description="Perfil da conta. Organizador já pode criar eventos.")
     codigo: str = Field(
         pattern=r"^\d{6}$",
         description="Código de 6 dígitos enviado para o e-mail por `POST /auth/cadastro/codigo`",
@@ -259,13 +259,14 @@ class EventoResposta(BaseModel):
     status: str
     categoria: str | None = None
     limite_por_pessoa: int = Field(default=10, description="Ingressos que cada conta pode ter no evento")
+    organizador_nome: str | None = Field(default=None, description="Nome de quem organiza (veja GET /organizadores/{id})")
     capa_url: str | None = Field(
         default=None, description="Caminho da imagem de capa na API (some o endereço da API na frente), ou nulo"
     )
     tipos_ingresso: list[TipoIngressoResposta] = []
 
 
-class OrganizadorPublico(BaseModel):
+class OrganizadorResumo(BaseModel):
     """O que qualquer visitante vê do organizador (sem e-mail)."""
     model_config = ConfigDict(from_attributes=True)
 
@@ -276,7 +277,7 @@ class OrganizadorPublico(BaseModel):
 
 
 class EventoDetalhe(EventoResposta):
-    organizador: OrganizadorPublico
+    organizador: OrganizadorResumo
 
 
 # ------------------------------------------------------ Pedidos e ingressos
@@ -448,6 +449,17 @@ class RelatorioGeral(BaseModel):
 
 class SituacaoListaEspera(BaseModel):
     na_lista: bool = Field(description="Se a pessoa está esperando uma vaga neste evento")
+
+
+class OrganizadorPublico(BaseModel):
+    id: int
+    nome: str
+    foto_url: str | None = Field(
+        default=None, description="Caminho da foto de perfil na API (some o endereço da API na frente), ou nulo"
+    )
+    organizador_desde: datetime
+    eventos: list["EventoResposta"] = Field(description="Próximos eventos publicados")
+    eventos_realizados: int = Field(description="Eventos que já aconteceram")
 
 
 class CategoriaInfo(BaseModel):

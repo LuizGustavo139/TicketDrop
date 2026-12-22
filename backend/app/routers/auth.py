@@ -204,8 +204,8 @@ def _conferir_codigo(db: Session, email: str, codigo: str) -> VerificacaoEmail:
         "Segundo passo do cadastro: cria a conta se o `codigo` enviado para o e-mail "
         "(veja `POST /auth/cadastro/codigo`) estiver certo. "
         "O `tipo` pode ser `cliente` (padrão) ou `organizador`. "
-        "Quem pede `organizador` entra como cliente com `organizador_status: pendente` "
-        "até um administrador aprovar. A senha é guardada com hash e nunca é devolvida."
+        "Quem escolhe `organizador` já pode criar eventos, sem aprovação. "
+        "A senha é guardada com hash e nunca é devolvida."
     ),
     responses={
         400: {"description": "Código incorreto, expirado ou não solicitado"},
@@ -226,8 +226,8 @@ def cadastrar(dados: UsuarioCadastro, db: Session = Depends(get_db)):
         nome=dados.nome.strip(),
         email=email,
         senha_hash=gerar_hash(dados.senha),
-        tipo="cliente",
-        organizador_status="pendente" if quer_organizar else None,
+        tipo="organizador" if quer_organizar else "cliente",
+        organizador_status="aprovado" if quer_organizar else None,
         termos_aceitos_em=_agora(),
     )
     db.add(usuario)
@@ -683,3 +683,21 @@ def redefinir_senha(dados: RedefinirSenha, db: Session = Depends(get_db)):
     except Exception:
         db.rollback()
         raise
+
+
+@router.post(
+    "/eu/organizador",
+    response_model=UsuarioResposta,
+    summary="Passar a organizar eventos",
+    description="Transforma a conta de cliente em organizador, na hora. Os ingressos comprados continuam na conta.",
+    responses={409: {"description": "A conta já é de organizador ou é de administrador"}},
+)
+def virar_organizador(usuario: Usuario = Depends(get_usuario_atual), db: Session = Depends(get_db)):
+    if usuario.tipo != "cliente":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta conta já é de organizador" if usuario.tipo == "organizador"
+                            else "Contas de administrador não organizam eventos")
+    usuario.tipo = "organizador"
+    usuario.organizador_status = "aprovado"
+    db.commit()
+    db.refresh(usuario)
+    return usuario

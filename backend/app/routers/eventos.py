@@ -52,7 +52,7 @@ def _exigir_data_futura(data: datetime) -> datetime:
 def _carregar_evento(db: Session, evento_id: int) -> Evento:
     evento = db.scalar(
         select(Evento)
-        .options(selectinload(Evento.tipos_ingresso))
+        .options(selectinload(Evento.tipos_ingresso), selectinload(Evento.organizador))
         .where(Evento.id == evento_id)
         .execution_options(populate_existing=True)
     )
@@ -188,7 +188,7 @@ def listar_eventos(
     """Eventos publicados que ainda não aconteceram, do mais próximo ao mais distante."""
     consulta = (
         select(Evento)
-        .options(selectinload(Evento.tipos_ingresso))
+        .options(selectinload(Evento.tipos_ingresso), selectinload(Evento.organizador))
         .where(
             Evento.status == "publicado",
             Evento.data_hora >= datetime.now(timezone.utc),
@@ -220,7 +220,7 @@ def listar_meus_eventos(
     _encerrar_passados(db, usuario.id)
     consulta = (
         select(Evento)
-        .options(selectinload(Evento.tipos_ingresso))
+        .options(selectinload(Evento.tipos_ingresso), selectinload(Evento.organizador))
         .where(Evento.organizador_id == usuario.id)
         .order_by(Evento.data_hora.desc())
     )

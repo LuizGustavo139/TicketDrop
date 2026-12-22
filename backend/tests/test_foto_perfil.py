@@ -80,6 +80,8 @@ def test_organizador_aparece_na_pagina_do_evento(client, evento_publicado):
     url = enviar(client, org, PNG).json()["foto_url"]
     publico = client.get(f"/eventos/{evento['id']}").json()["organizador"]
     assert publico == {"nome": "Pessoa Teste", "foto_url": url}  # sem e-mail
+    pagina = client.get(f"/organizadores/{evento['organizador_id']}").json()
+    assert pagina["foto_url"] == url
 
 
 def test_foto_aparece_para_o_organizador_menos_nos_convidados(client, novo_usuario, evento_publicado):

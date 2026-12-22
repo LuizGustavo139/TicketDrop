@@ -75,6 +75,11 @@ class Evento(Base):
         return f"/eventos/{self.id}/capa?v={int(self.capa_atualizada_em.timestamp() * 1000)}"
 
     organizador: Mapped["Usuario"] = relationship()
+
+    @property
+    def organizador_nome(self) -> str:
+        return self.organizador.nome
+
     tipos_ingresso: Mapped[list["TipoIngresso"]] = relationship(
         back_populates="evento",
         cascade="all, delete-orphan",

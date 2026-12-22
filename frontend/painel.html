@@ -4,6 +4,7 @@
   <div class="intro">
     <h1>Meus eventos</h1>
     <ol class="passos" aria-label="Como funciona"><li>Crie o evento</li><li>Adicione os ingressos</li><li>Publique</li></ol>
+    <p class="link-publico"><a id="minha-pagina" href="#">Ver minha página pública →</a></p>
   </div>
   <div id="msg" aria-live="polite"></div>
   <div id="resumo" class="kpis"></div>
@@ -63,6 +64,7 @@
 const u = Auth.usuario;
 if (!Auth.token || !u || u.tipo !== "organizador") location.href = "login.html";
 const $ = (id) => document.getElementById(id);
+if (u) $("minha-pagina").href = "organizador.html?id=" + u.id;
 const svg = (d, t = 16) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ic = {
   local: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),

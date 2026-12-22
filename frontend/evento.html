@@ -86,7 +86,7 @@ function desenhar(aviso = "") {
       '<div class="evp-corpo">' +
         '<section class="evp-sobre"><h2>Sobre o evento</h2>' +
           (e.descricao ? '<p class="evp-descricao">' + esc(e.descricao) + "</p>" : '<p class="vazio">O organizador não adicionou uma descrição.</p>') +
-          (e.organizador ? '<div class="pessoa evp-organizador">' + avatarHtml(e.organizador) + "<div><small>Organizado por</small><b>" + esc(e.organizador.nome) + "</b></div></div>" : "") +
+          (e.organizador ? '<div class="pessoa evp-organizador">' + avatarHtml(e.organizador) + "<div><small>Organizado por</small><a href=\"organizador.html?id=" + e.organizador_id + "\"><b>" + esc(e.organizador.nome) + "</b></a></div></div>" : "") +
         "</section>" +
         '<aside class="evp-compra"><h2>Ingressos</h2>' +
           '<div id="aviso" role="status">' + aviso + "</div>" +
