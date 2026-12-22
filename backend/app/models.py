@@ -14,6 +14,11 @@ from app.database import Base
 from app.utils import PRAZO_CANCELAMENTO, com_fuso
 
 
+def endereco_foto(chave: uuid.UUID | None) -> str | None:
+    """Endereço da foto de perfil na API."""
+    return f"/auth/fotos/{chave}" if chave else None
+
+
 class Usuario(Base):
     __tablename__ = "usuarios"
 
@@ -40,8 +45,7 @@ class Usuario(Base):
 
     @property
     def foto_url(self) -> str | None:
-        """Endereço da foto de perfil na API."""
-        return f"/auth/fotos/{self.foto_chave}" if self.foto_chave else None
+        return endereco_foto(self.foto_chave)
 
 
 class Evento(Base):
@@ -70,6 +74,7 @@ class Evento(Base):
             return None
         return f"/eventos/{self.id}/capa?v={int(self.capa_atualizada_em.timestamp() * 1000)}"
 
+    organizador: Mapped["Usuario"] = relationship()
     tipos_ingresso: Mapped[list["TipoIngresso"]] = relationship(
         back_populates="evento",
         cascade="all, delete-orphan",

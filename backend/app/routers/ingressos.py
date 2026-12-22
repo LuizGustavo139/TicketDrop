@@ -138,6 +138,7 @@ def validar_ingresso(
         mensagem="Entrada liberada",
         dono=dono.nome,
         convidado=ingresso.nome_convidado,
+        foto_url=None if ingresso.nome_convidado else dono.foto_url,
         ingresso=ingresso,
         placar=calcular_placar(db, ingresso.tipo_ingresso.evento),
     )

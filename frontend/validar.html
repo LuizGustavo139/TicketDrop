@@ -38,8 +38,8 @@ const hora = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit
 let leitor = null, ocupado = false, ultimo = { codigo: "", quando: 0 }, relogio = null;
 const eventoId = () => Number($("evento").value) || null;
 
-function mostrar(ok, titulo, linhas = []) {
-  $("resultado").innerHTML = '<div class="resultado ' + (ok ? "ok" : "erro") + '"><h2>' + esc(titulo) + "</h2>" + linhas.map((l) => "<p>" + esc(l) + "</p>").join("") + "</div>";
+function mostrar(ok, titulo, linhas = [], avatar = "") {
+  $("resultado").innerHTML = '<div class="resultado ' + (ok ? "ok" : "erro") + '"><h2>' + esc(titulo) + "</h2>" + avatar + linhas.map((l) => "<p>" + esc(l) + "</p>").join("") + "</div>";
 }
 
 function desenharPlacar(p) {
@@ -51,7 +51,7 @@ function desenharPlacar(p) {
   const faltam = p.total - p.entraram;
   $("pl-faltam").textContent = p.total ? (faltam > 0 ? faltam + (faltam === 1 ? " ainda não entrou" : " ainda não entraram") + " (" + pct + "% já entraram)" : "Todos entraram!") : "Nenhum ingresso vendido ainda.";
   $("pl-ultimas").innerHTML = p.ultimas.length
-    ? p.ultimas.map((e) => "<li><b>" + esc(e.nome) + "</b><span>" + esc(e.tipo) + " · " + hora(e.usado_em) + "</span></li>").join("")
+    ? p.ultimas.map((e) => '<li><div class="pessoa">' + avatarHtml(e) + "<b>" + esc(e.nome) + "</b></div><span>" + esc(e.tipo) + " · " + hora(e.usado_em) + "</span></li>").join("")
     : '<li class="vazio">Ninguém entrou ainda.</li>';
   $("pl-atualizado").textContent = "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
 }
@@ -68,7 +68,8 @@ async function validar(texto) {
     const r = await api("/ingressos/validar", { metodo: "POST", corpo: { codigo_qr: codigo, evento_id: eventoId() } });
     mostrar(true, r.mensagem, r.convidado
       ? ["Convidado(a): " + r.convidado, "Comprado por " + r.dono, r.ingresso.tipo_ingresso.nome]
-      : [r.dono, r.ingresso.tipo_ingresso.nome]);
+      : [r.dono, r.ingresso.tipo_ingresso.nome],
+      r.foto_url ? avatarHtml({ nome: r.dono, foto_url: r.foto_url }, "avatar-grande") : "");
     desenharPlacar(r.placar);
   } catch (e) {
     mostrar(false, "Entrada negada", [e.message]);

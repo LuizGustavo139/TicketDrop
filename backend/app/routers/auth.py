@@ -20,7 +20,6 @@ from app.schemas import (
     EsqueciSenha,
     ExcluirConta,
     Mensagem,
-    MinhaConta,
     PedirCodigo,
     RedefinirSenha,
     Token,
@@ -311,7 +310,7 @@ def login(dados: UsuarioLogin, request: Request, db: Session = Depends(get_db)):
 
 @router.get(
     "/eu",
-    response_model=MinhaConta,
+    response_model=UsuarioResposta,
     summary="Ver meus dados",
     description="Dados do usuário dono do token.",
     responses={401: {"description": "Token inválido ou expirado"}},
@@ -323,7 +322,7 @@ def meus_dados(usuario: Usuario = Depends(get_usuario_atual)):
 # --------------------------------------------------------------- minha conta
 @router.patch(
     "/eu",
-    response_model=MinhaConta,
+    response_model=UsuarioResposta,
     summary="Alterar meu nome",
     description="Por enquanto só o nome pode ser alterado (o e-mail é confirmado no cadastro).",
     responses={401: {"description": "Token inválido ou expirado"}},
@@ -350,7 +349,7 @@ async def _ler_foto(request: Request, usuario: Usuario = Depends(get_usuario_atu
 
 @router.put(
     "/eu/foto",
-    response_model=MinhaConta,
+    response_model=UsuarioResposta,
     summary="Enviar ou trocar minha foto de perfil",
     description=(
         "Envie a imagem direto no corpo da requisição, com `Content-Type` image/jpeg, "
@@ -386,7 +385,7 @@ def enviar_foto(
 
 @router.delete(
     "/eu/foto",
-    response_model=MinhaConta,
+    response_model=UsuarioResposta,
     summary="Remover minha foto de perfil",
     responses={401: {"description": "Token inválido ou expirado"}},
 )
@@ -402,15 +401,17 @@ def remover_foto(usuario: Usuario = Depends(get_usuario_atual), db: Session = De
     "/fotos/{chave}",
     summary="Ver uma foto de perfil",
     description=(
-        "Devolve a imagem. Não exige login, para poder ser usada numa tag <img>, mas a `chave` "
-        "é aleatória e só aparece para o dono da conta (`foto_url`). Trocar a foto muda a chave."
+        "Devolve a imagem. Não exige login, para poder ser usada numa tag <img>. A `chave` é aleatória "
+        "(vem em `foto_url`) e muda quando a foto é trocada. Contas desativadas não mostram a foto."
     ),
     response_class=Response,
     responses={200: {"content": {t: {} for t in FORMATOS}}, 404: {"description": "Foto não encontrada"}},
 )
 def ver_foto(chave: uuid.UUID, db: Session = Depends(get_db)):
     foto = db.scalar(
-        select(FotoUsuario).join(Usuario, Usuario.id == FotoUsuario.usuario_id).where(Usuario.foto_chave == chave)
+        select(FotoUsuario).join(Usuario, Usuario.id == FotoUsuario.usuario_id).where(
+            Usuario.foto_chave == chave, Usuario.ativo
+        )
     )
     if foto is None:
         raise HTTPException(404, "Foto não encontrada")

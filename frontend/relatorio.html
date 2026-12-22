@@ -83,9 +83,9 @@ function filtrarCompradores() {
     (!status || c.status === status) &&
     (!termo || c.nome.toLowerCase().includes(termo) || (c.convidado || "").toLowerCase().includes(termo) || c.email.toLowerCase().includes(termo) || c.codigo.includes(termo)));
   $("cp-corpo").innerHTML = lista.length
-    ? lista.map((c) => "<tr><td>" + (c.convidado
+    ? lista.map((c) => '<tr><td><div class="pessoa">' + avatarHtml({ nome: c.convidado || c.nome, foto_url: c.foto_url }) + "<div>" + (c.convidado
           ? "<b>" + esc(c.convidado) + "</b><small>convidado(a) de " + esc(c.nome) + " · " + esc(c.email) + "</small>"
-          : "<b>" + esc(c.nome) + "</b><small>" + esc(c.email) + (c.comprado_por ? " · recebido de " + esc(c.comprado_por) : "") + "</small>") + "</td>" +
+          : "<b>" + esc(c.nome) + "</b><small>" + esc(c.email) + (c.comprado_por ? " · recebido de " + esc(c.comprado_por) : "") + "</small>") + "</div></div></td>" +
         "<td>" + esc(c.tipo) + '<small class="cp-codigo">' + esc(c.codigo) + "</small></td>" +
         '<td class="num">' + brl(c.preco_pago) + "</td><td>" + dataCurta(c.comprado_em) + "</td><td>" + situacao(c) + "</td></tr>").join("")
     : '<tr><td colspan="5" class="vazio">' + (compradores.length ? "Ninguém encontrado com esse filtro." : "Ainda não há compradores.") + "</td></tr>";

@@ -17,6 +17,7 @@ from app.schemas import (
     CategoriaInfo,
     EventoAtualizar,
     EventoCriar,
+    EventoDetalhe,
     EventoResposta,
     TipoIngressoAtualizar,
     TipoIngressoCriar,
@@ -228,7 +229,7 @@ def listar_meus_eventos(
 
 @router.get(
     "/{evento_id}",
-    response_model=EventoResposta,
+    response_model=EventoDetalhe,
     summary="Detalhar evento",
     description="Público para eventos publicados. Rascunhos só aparecem para o organizador dono.",
     responses={404: {"description": "Evento não encontrado"}},

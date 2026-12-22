@@ -497,6 +497,14 @@ a.usuario.ativo .avatar{box-shadow:0 0 0 2px var(--canhoto)}
 .conta-card .dica{margin:6px 0 0}
 .avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .avatar-grande{width:84px;height:84px;font-size:2.2rem}
+.foto-previa{display:block;width:200px;height:200px;margin:20px auto 0;border-radius:50%;object-fit:cover;background:#e8ebf3}
+/* Foto ao lado do nome (listas, organizador do evento, entrada) */
+.pessoa{display:flex;align-items:center;gap:10px}
+.pessoa>div{min-width:0}
+.evp-organizador{margin-top:20px;padding-top:16px;border-top:1px solid var(--linha)}
+.evp-organizador small{display:block;color:var(--suave)}
+.placar-ultimas li .avatar{color:#fff;width:28px;height:28px;font-size:.8rem}
+.resultado .avatar{margin:14px auto 0}
 .conta-foto{display:flex;align-items:center;gap:18px;margin-top:16px}
 .conta-foto .dica{display:block}
 .conta-perfil{margin-top:16px;padding:10px 14px;border-radius:10px;background:#f3f5ff;font-size:.92rem;color:var(--suave)}

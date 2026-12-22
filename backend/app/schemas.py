@@ -61,9 +61,6 @@ class UsuarioResposta(BaseModel):
         default=None,
         description="Pedido para ser organizador: `pendente`, `aprovado` ou `recusado`. Nulo para quem não pediu.",
     )
-
-
-class MinhaConta(UsuarioResposta):
     foto_url: str | None = Field(
         default=None, description="Caminho da foto de perfil na API (some o endereço da API na frente), ou nulo"
     )
@@ -268,6 +265,20 @@ class EventoResposta(BaseModel):
     tipos_ingresso: list[TipoIngressoResposta] = []
 
 
+class OrganizadorPublico(BaseModel):
+    """O que qualquer visitante vê do organizador (sem e-mail)."""
+    model_config = ConfigDict(from_attributes=True)
+
+    nome: str
+    foto_url: str | None = Field(
+        default=None, description="Caminho da foto de perfil na API (some o endereço da API na frente), ou nulo"
+    )
+
+
+class EventoDetalhe(EventoResposta):
+    organizador: OrganizadorPublico
+
+
 # ------------------------------------------------------ Pedidos e ingressos
 NomeConvidado = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 
@@ -354,6 +365,7 @@ class EntradaRecente(BaseModel):
     nome: str = Field(description="Nome de quem tem o ingresso")
     tipo: str
     usado_em: datetime
+    foto_url: str | None = Field(default=None, description="Foto de quem tem o ingresso (nula se for de um convidado)")
 
 
 class Placar(BaseModel):
@@ -368,6 +380,7 @@ class ValidacaoResposta(BaseModel):
     mensagem: str
     dono: str = Field(description="Nome de quem tem o ingresso (para conferir na portaria)")
     convidado: str | None = Field(default=None, description="Nome do convidado, se o ingresso for para outra pessoa")
+    foto_url: str | None = Field(default=None, description="Foto de quem tem o ingresso (nula se for de um convidado)")
     ingresso: IngressoDetalhe
     placar: Placar
 
@@ -384,6 +397,7 @@ class Comprador(BaseModel):
     convidado: str | None = Field(default=None, description="Para quem é o ingresso, se foi comprado para outra pessoa")
     email: str
     comprado_por: str | None = Field(default=None, description="Quem comprou, se o ingresso foi transferido")
+    foto_url: str | None = Field(default=None, description="Foto de quem tem o ingresso (nula se for de um convidado)")
 
 
 # ---------------------------------------------------------------- Relatórios

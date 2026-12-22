@@ -161,17 +161,13 @@ async function prepararCapa(arquivo) {
 // Endereço completo da foto de perfil (ou null se a pessoa não tiver foto)
 const fotoUrl = (u) => (u && u.foto_url ? API + u.foto_url : null);
 
-// Conteúdo do círculo do avatar: a inicial do nome, com a foto por cima quando houver.
-// Sem internet a foto some e a inicial aparece.
-function preencherAvatar(el, u) {
-  el.textContent = String(u.nome || "?").trim().charAt(0).toUpperCase();
+// Círculo com a inicial do nome e, por cima, a foto quando houver. Se a foto não
+// carregar (ex.: sem internet), ela some e a inicial aparece.
+function avatarHtml(u, classe = "") {
   const url = fotoUrl(u);
-  if (!url) return;
-  const img = document.createElement("img");
-  img.alt = "";
-  img.onerror = () => img.remove();
-  img.src = url;
-  el.appendChild(img);
+  return '<span class="avatar' + (classe ? " " + classe : "") + '" aria-hidden="true">' +
+    esc(String(u.nome || "?").trim().charAt(0).toUpperCase()) +
+    (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">' : "") + "</span>";
 }
 
 // Recorta o centro da foto em um quadrado de no máximo 400 px, em JPEG, antes de enviar.
@@ -207,11 +203,10 @@ function montarNav() {
     (u && u.tipo === "organizador" ? link("painel.html", "Meus eventos") + link("validar.html", "Validar entrada") : "") +
     (u && u.tipo === "admin" ? link("admin.html", "Administração") : "");
   const conta = u
-    ? `<a class="usuario${atual === "conta.html" ? " ativo" : ""}" href="conta.html" title="Minha conta"><span class="avatar" aria-hidden="true"></span><span class="nome">${esc(u.nome)}</span></a><button id="sair" class="sair" type="button">Sair</button>`
+    ? `<a class="usuario${atual === "conta.html" ? " ativo" : ""}" href="conta.html" title="Minha conta">${avatarHtml(u)}<span class="nome">${esc(u.nome)}</span></a><button id="sair" class="sair" type="button">Sair</button>`
     : '<a class="entrar" href="login.html">Entrar</a>';
   document.getElementById("nav").innerHTML =
     `<div class="nav-links">${links}</div><div class="nav-conta">${conta}</div>`;
-  if (u) preencherAvatar(document.querySelector("#nav .avatar"), u);
   const sair = document.getElementById("sair");
   if (sair) sair.onclick = () => Auth.sair();
   mostrarAvisoGuardado();

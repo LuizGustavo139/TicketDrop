@@ -58,7 +58,7 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 **Privacidade (LGPD)**
 - Página "Privacidade e termos de uso", com link no rodapé de todas as páginas
 - O cadastro exige aceitar os termos, e a data do aceite fica registrada
-- **Foto de perfil** em "Minha conta": recortada e reduzida no navegador antes do envio, aparece no topo do site para o dono da conta
+- **Foto de perfil** em "Minha conta": recortada e reduzida no navegador, com prévia para confirmar antes do envio. Aparece junto do nome da pessoa: na página do evento (organizador), na lista de compradores, na validação da entrada e na administração. Ingresso de convidado não mostra a foto de quem comprou
 - **Excluir minha conta** em "Minha conta": nome, e-mail e foto são apagados, ingressos de eventos futuros são cancelados e os registros de venda continuam, sem os dados pessoais
 - O contato para assuntos de privacidade fica na constante `CONTATO` no fim de `frontend/privacidade.html`
 

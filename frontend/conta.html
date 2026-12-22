@@ -7,12 +7,12 @@
       <h2>Seus dados</h2>
       <div id="msg-dados" aria-live="polite"></div>
       <div class="conta-foto">
-        <span class="avatar avatar-grande" id="cd-avatar" aria-hidden="true"></span>
+        <div id="cd-avatar"></div>
         <div>
           <input type="file" id="cd-foto" accept="image/jpeg,image/png,image/webp" hidden>
           <button type="button" class="btn sec" id="cd-foto-escolher" aria-describedby="cd-foto-dica">Adicionar foto</button>
           <button type="button" class="btn-texto risco" id="cd-foto-remover" hidden>Remover foto</button>
-          <small class="dica" id="cd-foto-dica">JPG, PNG ou WebP. O centro da imagem é recortado em um quadrado.</small>
+          <small class="dica" id="cd-foto-dica">JPG, PNG ou WebP. Sua foto aparece para as outras pessoas no site, junto do seu nome.</small>
         </div>
       </div>
       <div class="campo"><label for="cd-nome">Nome</label><input id="cd-nome" minlength="2" maxlength="100" required autocomplete="name"></div>
@@ -46,6 +46,14 @@
   </section>
 </main>
 
+<dialog id="dlg-foto" class="dlg-editar" aria-labelledby="ft-titulo">
+  <h2 id="ft-titulo">Usar esta foto?</h2>
+  <p class="dlg-sub">Ela vai aparecer para as outras pessoas no site, junto do seu nome.</p>
+  <img id="ft-previa" class="foto-previa" alt="Prévia da sua nova foto de perfil">
+  <div id="ft-msg" aria-live="polite"></div>
+  <div class="dlg-acoes"><button class="btn-texto" type="button" id="ft-outra">Escolher outra</button><button class="btn sec" type="button" id="ft-cancelar">Cancelar</button><button class="btn" type="button" id="ft-confirmar">Usar esta foto</button></div>
+</dialog>
+
 <dialog id="dlg-excluir" class="dlg-editar" aria-labelledby="ex-titulo">
   <form id="f-excluir" novalidate>
     <h2 id="ex-titulo">Excluir minha conta?</h2>
@@ -68,7 +76,7 @@ const PERFIL = { cliente: "Cliente", organizador: "Organizador", admin: "Adminis
 function msg(id, texto, ok) { $(id).innerHTML = '<div class="msg' + (ok ? " ok" : "") + '" role="' + (ok ? "status" : "alert") + '">' + esc(texto) + "</div>"; }
 
 function preencherFoto(u) {
-  preencherAvatar($("cd-avatar"), u);
+  $("cd-avatar").innerHTML = avatarHtml(u, "avatar-grande");
   $("cd-foto-escolher").textContent = u.foto_url ? "Trocar foto" : "Adicionar foto";
   $("cd-foto-remover").hidden = !u.foto_url;
 }
@@ -96,26 +104,55 @@ document.querySelectorAll(".ver").forEach((b) => (b.onclick = () => {
   b.setAttribute("aria-pressed", mostrar);
 }));
 
-// ---------- Foto de perfil (salva assim que é escolhida) ----------
-async function mudarFoto(acao, texto) {
-  const botoes = [$("cd-foto-escolher"), $("cd-foto-remover")];
-  botoes.forEach((b) => (b.disabled = true));
-  try {
-    const u = await acao();
-    localStorage.setItem("usuario", JSON.stringify(u));
-    montarNav();
-    preencherFoto(u); // só a foto: não apaga um nome que esteja sendo digitado
-    msg("msg-dados", texto, true);
-  } catch (e) { msg("msg-dados", e.message); }
-  finally { botoes.forEach((b) => (b.disabled = false)); }
+// ---------- Foto de perfil (só é enviada depois de confirmar na prévia) ----------
+let fotoNova = null;
+
+function fotoSalva(u, texto) {
+  localStorage.setItem("usuario", JSON.stringify(u));
+  montarNav();
+  preencherFoto(u); // só a foto: não apaga um nome que esteja sendo digitado
+  msg("msg-dados", texto, true);
 }
-$("cd-foto-escolher").onclick = () => $("cd-foto").click();
-$("cd-foto").onchange = () => {
+
+$("cd-foto-escolher").onclick = $("ft-outra").onclick = () => $("cd-foto").click();
+$("cd-foto").onchange = async () => {
   const arquivo = $("cd-foto").files[0];
   $("cd-foto").value = ""; // permite escolher o mesmo arquivo de novo
-  if (arquivo) mudarFoto(async () => api("/auth/eu/foto", { metodo: "PUT", arquivo: await prepararFoto(arquivo) }), "Foto atualizada.");
+  if (!arquivo) return;
+  const aberta = $("dlg-foto").open;
+  try {
+    const blob = await prepararFoto(arquivo);
+    if (aberta && !$("dlg-foto").open) return; // cancelou enquanto a imagem era preparada
+    fotoNova = blob;
+    URL.revokeObjectURL($("ft-previa").src);
+    $("ft-previa").src = URL.createObjectURL(blob);
+    $("ft-msg").innerHTML = $("msg-dados").innerHTML = "";
+    if (!aberta) $("dlg-foto").showModal();
+  } catch (e) { msg(aberta ? "ft-msg" : "msg-dados", e.message); }
 };
-$("cd-foto-remover").onclick = () => mudarFoto(() => api("/auth/eu/foto", { metodo: "DELETE" }), "Foto removida.");
+$("ft-cancelar").onclick = () => $("dlg-foto").close();
+$("dlg-foto").onclose = () => { fotoNova = null; URL.revokeObjectURL($("ft-previa").src); $("ft-previa").removeAttribute("src"); };
+$("dlg-foto").oncancel = (ev) => { if ($("ft-confirmar").disabled) ev.preventDefault(); }; // Esc durante o envio
+$("ft-confirmar").onclick = async () => {
+  const botoes = $("dlg-foto").querySelectorAll("button");
+  botoes.forEach((b) => (b.disabled = true));
+  $("ft-confirmar").classList.add("carregando");
+  try {
+    const u = await api("/auth/eu/foto", { metodo: "PUT", arquivo: fotoNova });
+    $("dlg-foto").close();
+    fotoSalva(u, "Foto atualizada.");
+  } catch (e) { msg("ft-msg", e.message); }
+  finally {
+    botoes.forEach((b) => (b.disabled = false));
+    $("ft-confirmar").classList.remove("carregando");
+  }
+};
+$("cd-foto-remover").onclick = async () => {
+  $("cd-foto-remover").disabled = true;
+  try { fotoSalva(await api("/auth/eu/foto", { metodo: "DELETE" }), "Foto removida."); }
+  catch (e) { msg("msg-dados", e.message); }
+  finally { $("cd-foto-remover").disabled = false; }
+};
 
 $("f-dados").onsubmit = (ev) => {
   ev.preventDefault();

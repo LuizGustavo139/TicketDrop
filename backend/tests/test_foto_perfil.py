@@ -75,6 +75,42 @@ def test_foto_invalida(client, novo_usuario, monkeypatch):
     assert total_de_fotos() == 0
 
 
+def test_organizador_aparece_na_pagina_do_evento(client, evento_publicado):
+    org, evento = evento_publicado()
+    url = enviar(client, org, PNG).json()["foto_url"]
+    publico = client.get(f"/eventos/{evento['id']}").json()["organizador"]
+    assert publico == {"nome": "Pessoa Teste", "foto_url": url}  # sem e-mail
+
+
+def test_foto_aparece_para_o_organizador_menos_nos_convidados(client, novo_usuario, evento_publicado):
+    org, evento = evento_publicado()
+    ana, _ = novo_usuario(nome="Ana")
+    url = enviar(client, ana, PNG).json()["foto_url"]
+    r = client.post("/pedidos", headers=ana, json={"itens": [
+        {"tipo_ingresso_id": evento["tipos_ingresso"][0]["id"], "quantidade": 2, "convidados": ["Beto Lima"]}
+    ]})
+    esperado = {None: url, "Beto Lima": None}
+
+    lista = client.get(f"/relatorios/eventos/{evento['id']}/compradores", headers=org).json()
+    assert {c["convidado"]: c["foto_url"] for c in lista} == esperado
+
+    for ingresso in r.json()["ingressos"]:
+        v = client.post("/ingressos/validar", headers=org, json={"codigo_qr": ingresso["codigo_qr"]}).json()
+        assert v["foto_url"] == esperado[v["convidado"]]
+    ultimas = client.get(f"/relatorios/eventos/{evento['id']}/placar", headers=org).json()["ultimas"]
+    assert {u["nome"]: u["foto_url"] for u in ultimas} == {"Ana": url, "Beto Lima": None}
+
+
+def test_admin_ve_a_foto_e_desativar_a_conta_esconde(client, novo_usuario):
+    admin, _ = novo_usuario("admin")
+    cab, dados = novo_usuario()
+    url = enviar(client, cab, PNG).json()["foto_url"]
+    contas = client.get("/admin/usuarios", headers=admin).json()
+    assert next(c for c in contas if c["id"] == dados["id"])["foto_url"] == url
+    assert client.post(f"/admin/usuarios/{dados['id']}/desativar", headers=admin).status_code == 200
+    assert client.get(url).status_code == 404
+
+
 def test_foto_exige_login(client):
     assert enviar(client, {}, PNG).status_code in (401, 403)
     assert client.delete("/auth/eu/foto").status_code in (401, 403)
