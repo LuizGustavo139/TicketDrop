@@ -451,6 +451,17 @@ a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-dec
 .dlg-sub{margin:6px 0 0;color:var(--suave);font-size:.92rem}
 @media(max-width:560px){.cupom-linha{grid-template-columns:minmax(0,1fr) auto}.cupom-dados{grid-row:2;grid-column:1/-1;text-align:left}}
 
+/* ===== Seguir organizador e PDF ===== */
+.org-seguir{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.org-seguir small{color:var(--suave);font-size:.82rem}
+.org-seguir .btn{min-width:130px;justify-content:center}
+.org-seguir .seguindo:hover span{display:none}
+.org-seguir .seguindo:hover::after{content:"Deixar de seguir";color:var(--erro)}
+@media(max-width:600px){.org-topo{flex-wrap:wrap}.org-seguir{margin-left:0;align-items:flex-start;text-align:left;width:100%}}
+.bilhete-pdf{margin-top:10px;padding:6px 10px 6px 8px;font-size:.88rem;vertical-align:middle;color:var(--tinta)}
+.bilhete-pdf:hover{background:#eef1f7}
+.mi-pdf-todos{padding:4px 8px;font-size:.85rem;color:var(--acento)}
+
 /* ===== Avaliações ===== */
 .evp-avaliacoes{margin-top:22px;background:var(--papel);border-radius:16px;padding:24px;box-shadow:0 1px 2px rgba(26,32,64,.08),0 10px 26px -14px rgba(26,32,64,.22);scroll-margin-top:90px}
 .evp-avaliacoes h2{font-size:1.25rem;margin-bottom:10px}

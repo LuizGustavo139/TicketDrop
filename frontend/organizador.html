@@ -15,7 +15,7 @@ async function carregar() {
   if (!/^\d+$/.test(orgId || "")) { naoEncontrado(); return; }
   try {
     try { nomesCategoria = await categorias(); } catch { /* sem a etiqueta de categoria */ }
-    const o = await api("/organizadores/" + orgId);
+    const o = org = await api("/organizadores/" + orgId);
     document.title = o.nome + " — TicketDrop";
     const n = o.eventos_realizados;
     $("org").innerHTML =
@@ -23,16 +23,42 @@ async function carregar() {
         "<div><h1>" + esc(o.nome) + "</h1><p>Organiza eventos no TicketDrop desde " + mesAno(o.organizador_desde) +
         (n ? " · " + n + " evento" + (n > 1 ? "s" : "") + " realizado" + (n > 1 ? "s" : "") : "") + "</p>" +
         (o.total_avaliacoes ? '<p class="aval-resumo"><span class="estrelas" aria-hidden="true">' + estrelas(o.nota_media) + "</span><b>" + nota1(o.nota_media) + "</b> · " +
-          o.total_avaliacoes + " avaliaç" + (o.total_avaliacoes > 1 ? "ões" : "ão") + " dos eventos</p>" : "") + "</div></header>" +
+          o.total_avaliacoes + " avaliaç" + (o.total_avaliacoes > 1 ? "ões" : "ão") + " dos eventos</p>" : "") + "</div>" +
+        '<div class="org-seguir" id="seguir"></div></header>' +
       '<h2 class="sub">Próximos eventos</h2>' +
       (o.eventos.length
         ? '<div class="lista">' + o.eventos.map((e) => cartao(e)).join("") + "</div>"
         : '<p class="vazio">Nenhum evento à venda no momento. Volte mais tarde!</p>');
+    desenharSeguir();
   } catch (err) {
     if (err.status === 404) naoEncontrado();
     else $("org").innerHTML = '<div class="msg">' + esc(err.message) + "</div>";
   }
 }
+// ---------- Seguir ----------
+let org = null;
+function desenharSeguir(erro = "") {
+  const el = $("seguir"), n = org.seguidores;
+  if (!el) return;
+  const qtd = '<small>' + n + " seguidor" + (n === 1 ? "" : "es") + "</small>";
+  if (Auth.usuario && Auth.usuario.id === org.id) { el.innerHTML = qtd + '<small>Esta é a sua página</small>'; return; }
+  el.innerHTML = (!Auth.token
+      ? '<a class="btn" href="login.html?voltar=' + encodeURIComponent("organizador.html?id=" + org.id) + '">Seguir</a>'
+      : org.seguindo
+        ? '<button class="btn sec seguindo" type="button" id="bt-seguir" title="Clique para deixar de seguir"><span>✓ Seguindo</span></button>'
+        : '<button class="btn" type="button" id="bt-seguir">Seguir</button>') +
+    qtd + (org.seguindo ? "<small>Você recebe um e-mail quando sair evento novo</small>" : "") +
+    (erro ? '<small class="cupom-erro" role="alert">' + esc(erro) + "</small>" : "");
+  const b = $("bt-seguir");
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try {
+      Object.assign(org, await api("/organizadores/" + org.id + "/seguir", { metodo: org.seguindo ? "DELETE" : "POST" }));
+      desenharSeguir();
+    } catch (err) { desenharSeguir(err.message); }
+  };
+}
+
 function naoEncontrado() {
   document.title = "Organizador não encontrado — TicketDrop";
   $("org").innerHTML = '<div class="ev-vazio"><b>Organizador não encontrado</b>O link pode estar incompleto. <a href="index.html">Ver todos os eventos</a></div>';

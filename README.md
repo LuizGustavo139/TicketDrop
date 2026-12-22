@@ -33,12 +33,14 @@ O projeto é dividido em três partes: **banco PostgreSQL**, **API em FastAPI** 
 - E-mail com os ingressos (resumo e códigos) logo depois da compra
 - Tela "Meus ingressos" com o código QR de cada ingresso, agrupados por evento e separados em "Próximos" e "Passados, cancelados e transferidos" (os transferidos mostram para quem foram e quando)
 - "Meus ingressos" funciona **sem internet** depois de aberto uma vez (os ingressos ficam guardados no aparelho e são apagados ao sair da conta)
+- **Ingresso em PDF**: botão em cada ingresso e "Baixar todos em PDF" por evento, com QR Code, evento, data, local, tipo e nome do convidado. O PDF é gerado no próprio navegador (jsPDF, carregado só quando pedido e conferido por SRI)
+- **Seguir organizadores**: na página pública, e receber um e-mail quando eles publicarem um evento novo
 - **Transferir ingresso** para outra conta pelo e-mail: o QR Code antigo deixa de valer, quem recebe ganha um novo e é avisado por e-mail
 - Página **"Minha conta"**: trocar o nome e a senha (com aviso por e-mail quando a senha muda)
 
 **Organizador**
 - Cadastro direto, **sem aprovação**: a conta de organizador já cria eventos. Quem se cadastrou como cliente pode virar organizador em "Minha conta"
-- **Página pública** (`organizador.html?id=...`) com o nome, desde quando organiza, os próximos eventos e quantos já realizou. A página de cada evento mostra "Organizado por", com link para ela
+- **Página pública** (`organizador.html?id=...`) com o nome, desde quando organiza, os próximos eventos e quantos já realizou. A página de cada evento mostra "Organizado por", com link para ela. Mostra quantos seguidores ele tem, e os seguidores recebem um e-mail na primeira publicação de cada evento
 - Criação de eventos (nascem como `rascunho`), escolhendo **quantos ingressos cada pessoa pode ter** (de 1 a 10)
 - Criação e edição de tipos de ingresso (ex.: Pista, VIP), com preço e quantidade, direto no painel (a quantidade não pode ficar abaixo do já vendido)
 - **Período de venda** por ingresso (opcional): o lote abre e fecha sozinho nas datas marcadas, então dá para programar 1º e 2º lote
@@ -178,6 +180,7 @@ TicketDrop/
 | `capas_evento` | imagem de capa de cada evento (formato e conteúdo) |
 | `lista_espera` | quem espera vaga em cada evento esgotado e quando foi avisado |
 | `avaliacoes` | nota (1 a 5) e comentário de cada conta em cada evento |
+| `seguidores` | quem segue cada organizador |
 | `falhas_login` | tentativas de login erradas (e-mail, IP, horário) |
 | `redefinicoes_senha` | links de "esqueci minha senha" (hash do token, validade, uso) |
 | `verificacoes_email` | códigos de confirmação do e-mail no cadastro (hash, tentativas, validade, uso) |
@@ -301,7 +304,7 @@ A chave do Brevo expira na data escolhida ou **após 90 dias sem uso**. Se o cad
 
 ## 🧪 Testes automatizados
 
-São 221 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, cadastro de organizadores e página pública, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
+São 237 testes (pytest) cobrindo cadastro com código de verificação, envio de e-mail (SMTP e Brevo simulados), login, limite de tentativas, redefinição de senha, cadastro de organizadores e página pública, eventos, compra (incluindo **12 compras simultâneas disputando 5 ingressos**), validação do QR, cancelamento e encerramento de eventos, limite por pessoa, período de venda, cupons, cancelamento pelo cliente e relatórios (receita pelo preço pago). Eles rodam num PostgreSQL de verdade, porque a proteção contra venda duplicada depende do `FOR UPDATE` do banco.
 
 > ⚠️ Os testes **apagam e recriam todas as tabelas** do banco de teste. Por isso usam um banco separado, configurado em `backend/.env.test`, e só rodam se ele for **local** e tiver `test` no nome.
 
@@ -396,6 +399,7 @@ A lista completa, com exemplos e respostas de erro, está no [Swagger](https://t
 | GET | `/relatorios/eventos/{id}/compradores` | organizador | Lista de quem tem ingresso do evento |
 | POST | `/auth/eu/organizador` | logado | Transforma a conta de cliente em organizador |
 | GET | `/organizadores/{id}` | público | Página pública do organizador |
+| POST / DELETE | `/organizadores/{id}/seguir` | logado | Segue ou deixa de seguir o organizador |
 | GET | `/admin/organizadores` | admin | Pedidos antigos de organizador, de antes do cadastro direto (`?status=pendente`, `aprovado` ou `recusado`) |
 | POST | `/admin/organizadores/{id}/aprovar` | admin | Aprova o organizador |
 | POST | `/admin/organizadores/{id}/recusar` | admin | Recusa o pedido (a conta continua como cliente) |

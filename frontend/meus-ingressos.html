@@ -47,6 +47,7 @@ let transferidos = []; // ingressos que a pessoa passou para outra conta
 
 // Próximo = ainda vai acontecer (ou está acontecendo) e não foi cancelado nem encerrado
 const ehProximo = (e) => e.status === "publicado" && new Date(e.data_hora).getTime() + 12 * 3600e3 > Date.now();
+const temPdf = (i) => i.status === "valido" && i.tipo_ingresso.evento.status !== "cancelado";
 const cancelavel = (i) => !!i.cancelavel_ate && new Date(i.cancelavel_ate) > new Date();
 const transferivel = (i) => i.status === "valido" && i.tipo_ingresso.evento.status === "publicado" && new Date(i.tipo_ingresso.evento.data_hora) > new Date();
 
@@ -66,6 +67,8 @@ function bilhete(i) {
     (usado && i.usado_em ? '<p class="meta">Utilizado em ' + dataBR(i.usado_em) + "</p>" : "") +
     (!semInternet && transferivel(i) ? '<button class="btn-texto bilhete-transferir" type="button" data-transferir="' + i.id + '">' +
       '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Transferir</button>' : "") +
+    (temPdf(i) ? '<button class="btn-texto bilhete-pdf" type="button" data-pdf="' + i.id + '" title="Baixar este ingresso em PDF">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>PDF</button>' : "") +
     (!semInternet && cancelavel(i) ? '<button class="btn-texto risco bilhete-cancelar" type="button" data-cancelar="' + i.id + '" title="Você pode cancelar até ' + esc(dataBR(i.cancelavel_ate)) + '">Cancelar</button>' : "") +
     '</div><div class="canhoto"><div class="qr" data-qr="' + esc(i.codigo_qr) + '"></div><span class="codigo">' + esc(i.codigo_qr.slice(0, 8)) + "…</span></div></article>";
 }
@@ -85,7 +88,8 @@ function grupo(g) {
   return '<section class="mi-grupo"><header class="mi-cab"><div>' +
       '<h2><a href="evento.html?id=' + e.id + '">' + esc(e.titulo) + "</a></h2>" +
       '<p class="meta">' + dataBR(e.data_hora) + ' · <a class="link-mapa" href="' + esc(mapaUrl(e.local)) + '" target="_blank" rel="noopener">' + esc(e.local) + "</a></p></div>" +
-      '<div class="mi-cab-dir">' + (g.ingressos.some((i) => i.status === "usado")
+      '<div class="mi-cab-dir">' + (g.ingressos.filter(temPdf).length > 1
+        ? '<button class="btn-texto mi-pdf-todos" type="button" data-pdf-evento="' + e.id + '">Baixar todos em PDF</button>' : "") + (g.ingressos.some((i) => i.status === "usado")
         ? '<a class="mi-avaliar" href="evento.html?id=' + e.id + '#avaliar">★ Avaliar evento</a>' : "") +
       '<span class="mi-qtd">' + (n ? n + " ingresso" + (n > 1 ? "s" : "") : g.ingressos.length ? "Cancelado" : "Transferido") + "</span></div></header>" +
     '<div class="lista">' + g.ingressos.map(bilhete).join("") + (g.transferidos || []).map(bilheteTransferido).join("") + "</div></section>";
@@ -157,6 +161,77 @@ async function carregar() {
   desenhar();
 }
 
+// ---------- PDF ----------
+// A biblioteca (jsPDF) só é baixada quando alguém pede um PDF. O "integrity" faz o
+// navegador recusar o arquivo se ele tiver sido alterado no caminho.
+let jsPdfCarregando = null;
+function carregarJsPdf() {
+  if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+  jsPdfCarregando = jsPdfCarregando || new Promise((ok, erro) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js";
+    s.integrity = "sha512-plOdviVmws4Y3JAvbnpfKb2hVxKM1lCwsi3vmElYRj+tiDLffZ4FVUj5a8vyKJ9pIgl8JCAHEJ4D1iUKBecswg==";
+    s.crossOrigin = "anonymous";
+    s.onload = () => ok(window.jspdf.jsPDF);
+    s.onerror = () => { jsPdfCarregando = null; erro(new Error("Não foi possível preparar o PDF. Confira a internet e tente de novo.")); };
+    document.head.appendChild(s);
+  });
+  return jsPdfCarregando;
+}
+// QR Code em alta resolução, só para o PDF
+function qrEmImagem(texto) {
+  const div = document.createElement("div");
+  new QRCode(div, { text: texto, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M });
+  const canvas = div.querySelector("canvas");
+  return canvas.toDataURL("image/png");
+}
+function paginaDoIngresso(doc, i) {
+  const t = i.tipo_ingresso, e = t.evento, L = 210, M = 20;
+  doc.setFillColor(26, 32, 64); doc.rect(0, 0, L, 34, "F");
+  doc.setFillColor(255, 210, 63); doc.roundedRect(M, 12, 12, 9, 1.5, 1.5, "F");
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(20); doc.text("TicketDrop", M + 17, 19.5);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text("Ingresso", L - M, 19.5, { align: "right" });
+
+  doc.setTextColor(26, 32, 64); doc.setFont("helvetica", "bold"); doc.setFontSize(22);
+  const titulo = doc.splitTextToSize(e.titulo, L - 2 * M);
+  doc.text(titulo, M, 52);
+  let y = 52 + titulo.length * 9;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(12); doc.setTextColor(91, 100, 127);
+  const linhas = [dataBR(e.data_hora), e.local].flatMap((x) => doc.splitTextToSize(x, L - 2 * M));
+  doc.text(linhas, M, y); y += linhas.length * 6.5 + 6;
+
+  doc.setDrawColor(207, 214, 227); doc.setLineDashPattern([2, 2], 0); doc.line(M, y, L - M, y); doc.setLineDashPattern([], 0); y += 10;
+  const campo = (rotulo, valor, x) => {
+    doc.setFontSize(9); doc.setTextColor(91, 100, 127); doc.text(rotulo.toUpperCase(), x, y);
+    doc.setFontSize(13); doc.setTextColor(26, 32, 64); doc.setFont("helvetica", "bold"); doc.text(doc.splitTextToSize(valor, 80)[0], x, y + 7); doc.setFont("helvetica", "normal");
+  };
+  campo("Tipo", t.nome, M); campo("Valor pago", brl(i.preco_pago ?? t.preco), 115); y += 18;
+  campo(i.nome_convidado ? "Para" : "Titular", i.nome_convidado || (Auth.usuario ? Auth.usuario.nome : ""), M); y += 20;
+
+  const lado = 100, xq = (L - lado) / 2;
+  doc.addImage(qrEmImagem(i.codigo_qr), "PNG", xq, y, lado, lado, undefined, "FAST");
+  y += lado + 8;
+  doc.setFont("courier", "normal"); doc.setFontSize(10); doc.setTextColor(26, 32, 64); doc.text(i.codigo_qr, L / 2, y, { align: "center" });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(91, 100, 127);
+  doc.text(doc.splitTextToSize("Apresente este QR Code na entrada. Ele vale uma única vez: não compartilhe fotos dele. Se você transferir o ingresso, este PDF deixa de valer.", L - 2 * M), L / 2, y + 10, { align: "center" });
+}
+const nomeArquivo = (texto) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "ingresso";
+async function baixarPdf(lista, botao) {
+  if (!window.QRCode) { $("msg").innerHTML = '<div class="msg">Não foi possível desenhar o QR Code. Recarregue a página.</div>'; return; }
+  lista = [...lista].sort((a, b) => !!a.nome_convidado - !!b.nome_convidado || a.id - b.id); // o seu primeiro
+  const texto = botao.innerHTML; botao.disabled = true; botao.textContent = "Gerando…";
+  try {
+    const JsPdf = await carregarJsPdf();
+    const doc = new JsPdf({ unit: "mm", format: "a4" });
+    lista.forEach((i, n) => { if (n) doc.addPage(); paginaDoIngresso(doc, i); });
+    const e = lista[0].tipo_ingresso.evento;
+    doc.setProperties({ title: "Ingresso — " + e.titulo, creator: "TicketDrop" });
+    doc.save("ticketdrop-" + nomeArquivo(e.titulo) + (lista.length > 1 ? "" : "-" + lista[0].id) + ".pdf");
+  } catch (err) {
+    $("msg").innerHTML = '<div class="msg" role="alert">' + esc(err.message) + "</div>";
+  } finally { botao.disabled = false; botao.innerHTML = texto; }
+}
+
 // ---------- Cancelar ----------
 let cancelando = null;
 function abrirCancelamento(id) {
@@ -187,6 +262,10 @@ $("ca-confirmar").onclick = async () => {
 // ---------- Transferir ----------
 let transferindo = null;
 lista.onclick = (ev) => {
+  const p = ev.target.closest("[data-pdf]");
+  if (p) { baixarPdf([ingressos.find((i) => String(i.id) === p.dataset.pdf)], p); return; }
+  const pe = ev.target.closest("[data-pdf-evento]");
+  if (pe) { baixarPdf(ingressos.filter((i) => String(i.tipo_ingresso.evento.id) === pe.dataset.pdfEvento && temPdf(i)), pe); return; }
   const c = ev.target.closest("[data-cancelar]");
   if (c) { abrirCancelamento(c.dataset.cancelar); return; }
   const b = ev.target.closest("[data-transferir]"); if (!b) return;
