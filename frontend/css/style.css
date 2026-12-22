@@ -451,6 +451,35 @@ a.btn.btn-grande{display:flex;align-items:center;justify-content:center;text-dec
 .dlg-sub{margin:6px 0 0;color:var(--suave);font-size:.92rem}
 @media(max-width:560px){.cupom-linha{grid-template-columns:minmax(0,1fr) auto}.cupom-dados{grid-row:2;grid-column:1/-1;text-align:left}}
 
+/* ===== Avaliações ===== */
+.evp-avaliacoes{margin-top:22px;background:var(--papel);border-radius:16px;padding:24px;box-shadow:0 1px 2px rgba(26,32,64,.08),0 10px 26px -14px rgba(26,32,64,.22);scroll-margin-top:90px}
+.evp-avaliacoes h2{font-size:1.25rem;margin-bottom:10px}
+.estrelas{color:#f5a623;letter-spacing:2px}
+.aval-resumo{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-size:1.05rem}
+.org-topo .aval-resumo{margin:6px 0 0;font-size:.95rem;color:var(--suave)}
+.aval-form{padding:16px;border-radius:12px;background:#f6f8fc;border:1.5px solid var(--linha);margin-bottom:16px}
+.aval-form fieldset{border:0;margin:0;padding:0}
+.aval-form legend{font-weight:700;margin-bottom:6px}
+.aval-estrelas{display:inline-flex;flex-direction:row-reverse;gap:2px}
+.aval-estrelas input{position:absolute;opacity:0;pointer-events:none}
+.aval-estrelas label{font-size:2rem;line-height:1;color:#cfd6e3;cursor:pointer;transition:color .1s,transform .1s}
+.aval-estrelas label:hover,.aval-estrelas label:hover~label,.aval-estrelas input:checked~label{color:#f5a623}
+.aval-estrelas input:focus-visible+label{outline:3px solid var(--acento);outline-offset:2px;border-radius:4px}
+.aval-estrelas label:active{transform:scale(.9)}
+.aval-form textarea{display:block;width:100%;margin-top:10px;padding:10px 12px;border:1.5px solid var(--linha);border-radius:10px;font:inherit;resize:vertical;background:#fff}
+.aval-acoes{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}
+.aval-dica{margin:0 0 14px;color:var(--suave)}
+.aval-lista{list-style:none;margin:0;padding:0}
+.aval-lista li{padding:12px 0;border-top:1px solid var(--linha)}
+.aval-lista li>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.aval-lista small{color:var(--suave)}
+.aval-lista .btn-texto{margin-left:auto;padding:2px 6px;font-size:.82rem}
+.aval-lista p{margin:6px 0 0;white-space:pre-line}
+.mi-cab-dir{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.mi-avaliar{font-size:.85rem;font-weight:600;text-decoration:none;padding:4px 11px;border-radius:99px;background:#fff4d6;color:#8a5a00}
+.mi-avaliar:hover{background:#ffe9a8}
+.kpi small a{color:var(--acento)}
+
 /* ===== Página do organizador ===== */
 .org-topo{display:flex;align-items:center;gap:18px;margin:8px 0 24px}
 .org-topo .avatar{width:64px;height:64px;font-size:1.7rem;flex-shrink:0}

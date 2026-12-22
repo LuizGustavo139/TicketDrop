@@ -159,6 +159,10 @@ function cartao(e, novo = false, ordem = 0) {
     '<div class="canhoto">' + canhoto(e) + "</div></a>";
 }
 
+// Estrelas de uma nota (ex.: 4 -> ★★★★☆) e a média em texto ("4,5")
+const estrelas = (n) => "★★★★★".slice(0, Math.round(n)) + "☆☆☆☆☆".slice(0, 5 - Math.round(n));
+const nota1 = (n) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 // Link do Google Maps para o local de um evento
 const mapaUrl = (local) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(local);
 
