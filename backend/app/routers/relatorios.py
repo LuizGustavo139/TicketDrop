@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.database import get_db
 from app.deps import exigir_organizador
-from app.models import Evento, Ingresso, Pedido, TipoIngresso, Usuario
+from app.models import Evento, Ingresso, ListaEspera, Pedido, TipoIngresso, Usuario
 from app.schemas import (
     Comprador,
     EntradaRecente,
@@ -178,6 +178,9 @@ def relatorio_evento(
         ingressos_usados=sum(t.ingressos_usados for t in tipos),
         receita=sum((t.receita for t in tipos), Decimal("0")),
         ocupacao=_ocupacao(vendidos, capacidade),
+        lista_espera=db.scalar(
+            select(func.count(ListaEspera.id)).where(ListaEspera.evento_id == evento.id, ListaEspera.avisado_em.is_(None))
+        ),
     )
     return RelatorioEvento(
         evento=resumo,

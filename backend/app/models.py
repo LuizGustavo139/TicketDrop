@@ -222,6 +222,17 @@ class Transferencia(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ListaEspera(Base):
+    """Quem quer ser avisado quando abrir vaga num evento esgotado."""
+    __tablename__ = "lista_espera"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evento_id: Mapped[int] = mapped_column(ForeignKey("eventos.id", ondelete="CASCADE"))
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    avisado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class CapaEvento(Base):
     """Imagem de capa de um evento (os bytes ficam aqui, fora da tabela eventos)."""
     __tablename__ = "capas_evento"

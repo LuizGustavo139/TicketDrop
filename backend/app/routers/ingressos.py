@@ -14,7 +14,7 @@ from app.models import Ingresso, Pedido, TipoIngresso, Transferencia, Usuario
 from app.routers.relatorios import calcular_placar
 from app.schemas import IngressoDetalhe, IngressoTransferido, TransferirIngresso, ValidacaoResposta, ValidarIngresso
 from app.utils import com_fuso, formatar_brl, formatar_data_br
-from app.vendas import cancelar_e_devolver_vagas
+from app.vendas import agendar_avisos_de_vaga, cancelar_e_devolver_vagas, quem_avisar_de_vaga
 
 router = APIRouter(prefix="/ingressos", tags=["Ingressos"])
 
@@ -321,12 +321,14 @@ def cancelar_ingresso(
             tipo.nome, formatar_brl(ingresso.preco_pago),
         )
         cancelar_e_devolver_vagas(db, [ingresso])
+        avisos = quem_avisar_de_vaga(db, [evento.id])
         db.commit()
     except Exception:
         db.rollback()
         raise
 
     background.add_task(avisar_cancelamento_ingresso, *aviso)
+    agendar_avisos_de_vaga(background, avisos)
     return db.scalar(
         select(Ingresso)
         .where(Ingresso.id == ingresso_id)

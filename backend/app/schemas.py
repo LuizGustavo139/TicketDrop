@@ -388,6 +388,7 @@ class ResumoEvento(BaseModel):
     status: str
     ingressos_vendidos: int = Field(description="Ingressos vendidos e não cancelados")
     ingressos_cancelados: int = Field(default=0, description="Ingressos cancelados (ex.: evento cancelado)")
+    lista_espera: int = Field(default=0, description="Pessoas esperando vaga (ainda não avisadas)")
     capacidade: int
     ingressos_usados: int  # já passaram pela validação na entrada
     receita: Decimal
@@ -423,6 +424,10 @@ class RelatorioGeral(BaseModel):
     ingressos_usados: int
     receita: Decimal
     eventos: list[ResumoEvento]
+
+
+class SituacaoListaEspera(BaseModel):
+    na_lista: bool = Field(description="Se a pessoa está esperando uma vaga neste evento")
 
 
 class CategoriaInfo(BaseModel):

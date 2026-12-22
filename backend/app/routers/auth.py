@@ -11,7 +11,7 @@ from app import email as correio
 from app.config import settings
 from app.database import get_db
 from app.deps import get_usuario_atual
-from app.models import Evento, FalhaLogin, Ingresso, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
+from app.models import Evento, FalhaLogin, Ingresso, ListaEspera, RedefinicaoSenha, TipoIngresso, Usuario, VerificacaoEmail
 from app.schemas import (
     AtualizarConta,
     CodigoEnviado,
@@ -37,7 +37,7 @@ from app.security import (
     verificar_senha,
 )
 from app.utils import com_fuso
-from app.vendas import cancelar_e_devolver_vagas
+from app.vendas import agendar_avisos_de_vaga, cancelar_e_devolver_vagas, quem_avisar_de_vaga
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
@@ -468,7 +468,10 @@ def excluir_minha_conta(
     futuros = select(Ingresso).join(TipoIngresso, Ingresso.tipo_ingresso_id == TipoIngresso.id).join(
         Evento, TipoIngresso.evento_id == Evento.id
     ).where(Ingresso.dono_id == usuario.id, Ingresso.status == "valido", Evento.data_hora > agora).order_by(Ingresso.id).with_for_update(of=Ingresso)
-    cancelar_e_devolver_vagas(db, list(db.scalars(futuros)))
+    cancelados = list(db.scalars(futuros))
+    cancelar_e_devolver_vagas(db, cancelados)
+    avisos = quem_avisar_de_vaga(db, [i.tipo_ingresso.evento_id for i in cancelados])
+    db.execute(delete(ListaEspera).where(ListaEspera.usuario_id == usuario.id))
 
     # Apaga os dados pessoais e trava a conta
     usuario.nome = "Conta excluída"
@@ -482,6 +485,7 @@ def excluir_minha_conta(
     db.execute(delete(VerificacaoEmail).where(VerificacaoEmail.email == email_antigo))
     db.commit()
     background.add_task(avisar_exclusao, email_antigo, nome_antigo)
+    agendar_avisos_de_vaga(background, avisos)
 
 
 # ---------------------------------------------------- esqueci minha senha

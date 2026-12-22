@@ -89,6 +89,18 @@ CREATE TABLE tipos_ingresso (
 CREATE INDEX idx_tipos_evento ON tipos_ingresso (evento_id);
 
 -- -----------------------------------------------------
+-- Lista de espera de eventos esgotados
+-- -----------------------------------------------------
+CREATE TABLE lista_espera (
+  id          INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  evento_id   INT NOT NULL REFERENCES eventos(id) ON DELETE CASCADE,
+  usuario_id  INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  avisado_em  TIMESTAMPTZ,                              -- quando recebeu o aviso de vaga
+  CONSTRAINT lista_espera_evento_usuario_key UNIQUE (evento_id, usuario_id)
+);
+
+-- -----------------------------------------------------
 -- Cupons de desconto de cada evento
 -- -----------------------------------------------------
 CREATE TABLE cupons (

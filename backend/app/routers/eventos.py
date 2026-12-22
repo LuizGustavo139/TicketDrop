@@ -11,6 +11,7 @@ from app.database import get_db
 from app.deps import exigir_organizador, get_usuario_opcional
 from app.models import CapaEvento, Evento, Ingresso, Pedido, TipoIngresso, Usuario
 from app.utils import formatar_brl, formatar_data_br
+from app.vendas import agendar_avisos_de_vaga, quem_avisar_de_vaga
 from app.schemas import (
     CategoriaInfo,
     EventoAtualizar,
@@ -357,6 +358,7 @@ def apagar_evento(
 def criar_tipo_ingresso(
     evento_id: int,
     dados: TipoIngressoCriar,
+    background: BackgroundTasks,
     usuario: Usuario = Depends(exigir_organizador),
     db: Session = Depends(get_db),
 ):
@@ -375,7 +377,10 @@ def criar_tipo_ingresso(
         vendas_fim=dados.vendas_fim and _com_fuso(dados.vendas_fim),
     )
     db.add(tipo)
+    db.flush()
+    avisos = quem_avisar_de_vaga(db, [evento.id])  # um tipo novo pode abrir vaga
     db.commit()
+    agendar_avisos_de_vaga(background, avisos)
     db.refresh(tipo)
     return tipo
 
@@ -390,6 +395,7 @@ def atualizar_tipo_ingresso(
     evento_id: int,
     tipo_id: int,
     dados: TipoIngressoAtualizar,
+    background: BackgroundTasks,
     usuario: Usuario = Depends(exigir_organizador),
     db: Session = Depends(get_db),
 ):
@@ -413,7 +419,10 @@ def atualizar_tipo_ingresso(
 
     for campo, valor in campos.items():
         setattr(tipo, campo, valor)
+    db.flush()
+    avisos = quem_avisar_de_vaga(db, [evento.id])  # mais ingressos ou período reaberto
     db.commit()
+    agendar_avisos_de_vaga(background, avisos)
     db.refresh(tipo)
     return tipo
 
